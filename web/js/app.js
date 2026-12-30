@@ -44,9 +44,19 @@ const lista = (nombres) => new Intl.ListFormat('es', { type: 'conjunction' }).fo
 
 // Tamaño del rótulo para que la palabra más larga quepa en el naipe.
 function rotulo(texto, tope = 14) {
-  const larga = Math.max(...texto.split(/\s+/).map((t) => t.length));
+  // Las mayúsculas ocupan más: CAPTCHA necesita más sitio que captcha.
+  const ancho = (t) => [...t].reduce((n, c) => n + (/\p{Lu}/u.test(c) ? 1.25 : 1), 0);
+  const larga = Math.max(...texto.split(/\s+/).map(ancho));
   const porTotal = texto.length > 30 ? 8 : texto.length > 18 ? 10 : tope;
-  return `font-size:${Math.min(tope, porTotal, 80 / (larga * 0.86)).toFixed(2)}cqw`;
+  return `font-size:calc(${Math.min(tope, porTotal, 80 / (larga * 0.86)).toFixed(2)}cqw * var(--encaje, 1))`;
+}
+
+// Encoge el texto de la ficha hasta que cabe en la parte que queda a la vista.
+function encajar(secreto) {
+  for (let k = 1; k >= 0.5; k -= 0.05) {
+    secreto.style.setProperty('--encaje', k.toFixed(2));
+    if (secreto.scrollHeight <= secreto.clientHeight && secreto.scrollWidth <= secreto.clientWidth) return;
+  }
 }
 
 // -------------------------------------------------------------------- estado
@@ -283,7 +293,7 @@ function naipe({ nombre, contenido, alVer, sinVer, fija = false }) {
 
   function levantar(px) {
     clearTimeout(cerrando);
-    if (!secreto.firstChild) secreto.replaceChildren(...contenido());
+    if (!secreto.firstChild) { secreto.replaceChildren(...contenido()); encajar(secreto); }
     tapa.classList.remove('sin-ver');
     const alto = tapa.offsetHeight;
     const y = Math.min(Math.max(0, px), alto * 0.64);

@@ -114,9 +114,9 @@ h1:focus { outline: none; }
 .reparto { flex: 1; display: grid; place-items: center; padding: 1rem 0 .5rem; }
 .ficha { position: relative; width: min(100%, 21rem, 58dvh * .72); aspect-ratio: 18 / 25; container-type: inline-size; user-select: none; -webkit-user-select: none; }
 .secreto, .tapa { position: absolute; inset: 0; border-radius: 1.25rem; background: var(--naipe); color: var(--tinta); }
-.secreto { display: flex; flex-direction: column; justify-content: center; gap: .625rem; padding: 40% 1.125rem 1.125rem; text-align: center; overflow: hidden; }
+.secreto { display: flex; flex-direction: column; justify-content: safe center; gap: calc(.5rem * var(--encaje, 1)); padding: 52% 1rem 1rem; text-align: center; overflow: hidden; }
 .secreto.abierto { padding-top: 1.125rem; transition: padding .45s; }
-.secreto p { line-height: 1.3; }
+.secreto p { line-height: 1.3; font-size: calc(1.0625rem * var(--encaje, 1)); }
 .secreto .palabra { font-family: var(--rotulo); line-height: 1.1; overflow-wrap: break-word; }
 .tapa { display: block; width: 100%; padding: .75rem; touch-action: none; cursor: grab; z-index: 2; box-shadow: 0 .25rem 0 var(--hondo);
   transition: transform .22s cubic-bezier(.3, .8, .4, 1); -webkit-touch-callout: none; }
