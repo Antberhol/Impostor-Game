@@ -1,0 +1,130 @@
+# El impostor
+
+Juego de fiesta para 3 a 20 personas. Todos ven la misma palabra menos el impostor, que tiene que disimular hasta que lo pillen o adivine cuál era. Es una web: se abre en el móvil, no se instala nada, no hay anuncios y no hay nada de pago.
+
+**Jugar: <https://antberhol.github.io/Impostor-Game/>** (funciona en cuanto se [publique la web](docs/publicacion.md))
+
+<p>
+  <img src="docs/img/ajustes.png" width="24%" alt="Pantalla de ajustes con los jugadores como cartas">
+  <img src="docs/img/ficha-tapada.png" width="24%" alt="Ficha tapada de Marta">
+  <img src="docs/img/ficha-levantada.png" width="24%" alt="Ficha levantada con la palabra secreta">
+  <img src="docs/img/votacion.png" width="24%" alt="Votación: elegir a quién se acusa">
+</p>
+
+- 82 categorías y 2.090 palabras distintas, cada una con su pista escrita a mano
+- Un solo móvil que se va pasando, o cada uno con el suyo
+- De 1 a 9 impostores, según cuántos seáis
+- Cuatro dificultades y cuatro modos de palabras, incluido uno picante
+- Sigue funcionando sin cobertura después de abrirlo una vez
+
+## Jugar
+
+### Con un solo móvil
+
+1. Escribe los nombres (valen varios de golpe separados por comas).
+2. Elige impostores, dificultad y categorías, y pulsa **Repartir fichas**.
+3. Cada uno arrastra su ficha hacia arriba para verla. Al soltarla se tapa sola. Después pasa el móvil.
+4. Decid una pista cada uno, debatid y pulsad **Señalar a un sospechoso**.
+
+### Cada uno con su móvil
+
+1. Uno solo prepara la partida con los nombres de todos, elige **Cada uno el suyo** y pulsa **Crear enlace**.
+2. Los demás escanean el QR o abren el enlace, y tocan su nombre.
+3. Ese primer móvil lleva la votación y los puntos. Los demás solo enseñan su ficha.
+4. Al acabar, **todos** pulsan para pasar a la siguiente ronda. Tenéis que estar en el mismo número de ronda, que sale arriba a la izquierda.
+
+Si cambian los jugadores o los ajustes hay que mandar un enlace nuevo.
+
+### Reglas
+
+1. **Reparto.** Todos leen la palabra menos los impostores.
+2. **Pistas.** Por turnos, una pista corta relacionada, sin repetir y sin decir la palabra. El juego sortea quién empieza.
+3. **Votación.** Se señala a la vez y se acusa al más votado. Si era inocente queda fuera y se da otra vuelta. Si hay empate, otra vuelta sin eliminar a nadie.
+4. **Final.** Los inocentes ganan si cazan a todos los impostores. Los impostores ganan si quedan tantos como inocentes.
+5. **Último intento.** Al caer el último impostor, los impostores pueden adivinar la palabra y robar la ronda. Se puede desactivar.
+
+Puntos: 1 para cada inocente cuando ganan los inocentes, 2 para cada impostor cuando ganan los impostores. Los puntos van por nombre y se guardan aunque cambiéis los ajustes.
+
+## Opciones
+
+| Opción | Valores | Qué hace |
+|---|---|---|
+| Móvil | Uno para todos, cada uno el suyo | Cómo se reparten las fichas |
+| Impostores | De 1 a 9 | El máximo deja siempre más inocentes que impostores: 1 con 3 o 4 personas, 2 con 5 o 6, 3 con 7 u 8, y así |
+| Dificultad | Fácil | El impostor ve la categoría y una pista |
+| | Normal | Solo una pista relacionada |
+| | Difícil | Solo la categoría |
+| | A ciegas | Nada |
+| Los impostores se conocen | Sí, no | Con 2 o más impostores, cada uno ve quién es su compinche |
+| Último intento | Sí, no | El impostor cazado puede robar la ronda |
+| Tiempo de debate | Sin límite, 2, 3, 5 o 10 min | Cronómetro con vibración al acabar (en iPhone no vibra) |
+
+### Modos de palabras
+
+| Modo | Categorías | Palabras | Ejemplos |
+|---|---|---|---|
+| Normal | 20 | 704 | Animales, comida, países, deportes, profesiones |
+| Variado | 38 | 1.010 | Nochevieja, hoteles, hospitales, bodas, series, tecnología |
+| Surrealista | 13 | 309 | Cosas que dan vergüenza, tipos de borrachos, cosas de un pueblo |
+| Picante (+18) | 11 | 222 | Citas desastrosas, infidelidades, fetiches, despedidas |
+
+Todo viene activado menos el picante. Una palabra que esté en varias categorías cuenta una vez en cada modo, y en una partida solo sale una vez.
+
+## Antes de la fiesta
+
+- [ ] Comprobar que la [web está publicada](docs/publicacion.md) y abrirla en un móvil.
+- [ ] Que cada uno la abra una vez con cobertura. Así queda guardada por si luego se satura la red.
+- [ ] Jugar una ronda de prueba con dos móviles.
+- [ ] No cambiar palabras a mitad de la fiesta: los enlaces ya mandados dejarían de valer.
+
+## Añadir palabras
+
+Están todas en [`web/js/palabras.js`](web/js/palabras.js), una por línea:
+
+```text
+Uvas = doce
+```
+
+A la izquierda la palabra y a la derecha la pista. La guía completa, con consejos para escribir buenas pistas, está en [docs/palabras.md](docs/palabras.md).
+
+## Desarrollo
+
+Hace falta Node 22 para los tests y Python 3 para el servidor local. No hay dependencias que instalar.
+
+```bash
+npm start
+```
+
+Abre <http://localhost:8080>. Para pasar los tests:
+
+```bash
+npm test
+```
+
+| Ruta | Qué hay |
+|---|---|
+| `web/` | Lo que se publica, tal cual |
+| `web/js/palabras.js` | Categorías, palabras y pistas |
+| `web/js/motor.js` | Reglas: reparto, votación, puntos y enlace |
+| `web/js/app.js` | Pantallas |
+| `web/css/estilo.css` | Aspecto |
+| `web/sw.js` | Copia para jugar sin conexión |
+| `tests/` | Tests del motor y de las palabras |
+| `.github/workflows/publicar.yml` | Pasa los tests y publica |
+
+## Documentación
+
+- [Arquitectura](docs/arquitectura.md): cómo está hecho y por qué funciona sin servidor
+- [Palabras](docs/palabras.md): cómo añadir y corregir palabras y categorías
+- [Publicación](docs/publicacion.md): ponerlo en marcha, volver atrás y resolver problemas
+- [Decisiones (ADR)](docs/adr/README.md): qué alternativas se descartaron y por qué
+
+## Límites conocidos
+
+- **Se puede hacer trampa.** El enlace lleva todo lo necesario para calcular el reparto, y nada impide que alguien toque el nombre de otro. Es un juego entre amigos.
+- **Los móviles no se hablan entre sí.** Cada uno pasa de ronda por su cuenta, y los puntos solo están en el móvil que lleva la partida.
+- **Los puntos viven en el navegador.** Si se borran sus datos, se pierden.
+
+## Créditos
+
+Generador de QR de [Kazuhiko Arase](https://github.com/kazuhikoarase/qrcode-generator) (MIT). Tipografías Dela Gothic One y Onest (SIL Open Font License, con su licencia en `web/fuentes/`).
