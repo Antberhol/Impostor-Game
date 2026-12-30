@@ -2,7 +2,7 @@
 // las redes se saturan). Siempre intenta primero la versión de internet.
 const CACHE = 'impostor';
 const ARCHIVOS = [
-  './index.html', './css/estilo.css', './js/app.js', './js/motor.js', './js/palabras.js',
+  './index.html', './css/estilo.css', './js/app.js', './js/motor.js', './js/palabras.js', './js/red.js',
   './js/vendor/qrcode.js', './fuentes/dela-gothic-one.woff2', './fuentes/onest.woff2',
   './manifest.webmanifest', './iconos/icono.svg', './iconos/icono-192.png', './iconos/icono-512.png',
 ];

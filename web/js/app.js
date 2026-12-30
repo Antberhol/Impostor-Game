@@ -2,6 +2,7 @@
 
 import { CATEGORIAS, MODOS } from './palabras.js';
 import * as motor from './motor.js';
+import { abrirSala, codigoNuevo } from './red.js';
 import { qrcode } from './vendor/qrcode.js';
 
 const app = document.getElementById('app');
@@ -65,41 +66,72 @@ const ajustes = {
   ultimoIntento: true, minutos: 0, apagadas: null, ...leer('ajustes', {}),
 };
 // De entrada va todo menos el modo picante.
+if (ajustes.movil === 'varios') ajustes.movil = 'sala';
 ajustes.apagadas ??= CATEGORIAS.filter((c) => c.modo === 'Picante').map((c) => c.nombre);
 let marcador = leer('marcador', {});
 let s = leer('sesion', null); // partida en curso; null = pantalla de ajustes
 let reparto = null;
 let latido = null;
+let alCambiar = null; // la pantalla actual la define para actualizarse sin repintarse entera
+
+// Identifica a este móvil en las salas, para poder volver a entrar.
+const miId = leer('id', null) ?? Math.random().toString(36).slice(2, 10);
+escribir('id', miId);
 
 const guardarAjustes = () => escribir('ajustes', ajustes);
 const elegidas = () => CATEGORIAS.map((_, k) => k).filter((k) => !ajustes.apagadas.includes(CATEGORIAS[k].nombre));
 
 function ir(cambios) {
-  Object.assign(s, cambios);
+  Object.assign(s, cambios, { huella: motor.HUELLA });
   escribir('sesion', s);
   pintar();
+  difundir();
 }
 
 function salir() {
+  if (s?.movil === 'sala') sala?.enviar(s.lleva ? { t: 'fin' } : { t: 'salir', id: miId });
   s = null;
   escribir('sesion', null);
   if (location.hash) history.replaceState(null, '', location.pathname);
   pintar();
 }
 
-function abrirRonda(ronda, fase = 'ficha') {
-  ir({ huella: motor.HUELLA, ronda, fase, turno: 0, vista: false, eliminados: [], elegido: null, ganador: null, descubierta: false, fin: null });
+// Jugadores que miran su ficha en este móvil.
+function aqui() {
+  if (s.movil === 'varios') return [s.yo];
+  const todos = s.partida.nombres.map((_, k) => k);
+  return s.movil === 'sala' ? todos.filter((k) => !s.jugadores[k].id) : todos;
 }
+const siguienteAqui = (menos = -1) => aqui().find((k) => k !== menos && !s.vistas.includes(k));
+const todasVistas = () => s.partida.nombres.every((_, k) => s.vistas.includes(k));
+
+function abrirRonda(ronda, fase = 'ficha') {
+  Object.assign(s, { huella: motor.HUELLA, ronda, fase, vistas: [], eliminados: [], elegido: null, ganador: null, descubierta: false, fin: null });
+  if (s.movil === 'sala') {
+    // En la sala se crea una partida por ronda: así puede entrar y salir gente.
+    s.partida = motor.crearPartida({ ...ajustes, nombres: s.jugadores.map((j) => j.n), categorias: elegidas() }, new Set(leer('usadas', [])));
+  }
+  s.jugador = siguienteAqui() ?? null;
+  ir(s.jugador === null && fase === 'ficha' ? { fase: 'esperar' } : {});
+  if (s.movil === 'sala') apuntarUsada();
+}
+
+function aDebatir() {
+  if (todasVistas()) ir({ fase: 'debate', fin: finDebate() });
+}
+const finDebate = () => (ajustes.minutos ? Date.now() + ajustes.minutos * 60000 : null);
 
 function pintar() {
   clearInterval(latido);
   soltarPantalla();
+  alCambiar = null;
   document.getElementById('aviso').classList.remove('ver');
-  if (!s) { reparto = null; app.replaceChildren(...pantallaAjustes()); scrollTo(0, 0); return; }
-  reparto = motor.repartir(s.partida, s.ronda);
-  app.replaceChildren(...PANTALLAS[s.fase]().flat().filter(Boolean));
+  atenderSala();
+  reparto = s?.partida ? motor.repartir(s.partida, s.movil === 'sala' ? 1 : s.ronda) : null;
+  app.replaceChildren(...(s ? PANTALLAS[s.fase]() : pantallaAjustes()).flat().filter(Boolean));
+  if (s?.movil === 'sala') sujetarPantalla();
   scrollTo(0, 0);
-  const titulo = app.querySelector('h1');
+  const titulo = s && app.querySelector('h1');
   if (titulo) { titulo.tabIndex = -1; titulo.focus({ preventScroll: true }); }
 }
 
@@ -108,7 +140,7 @@ let despierta = null;
 async function sujetarPantalla() {
   try {
     const cierre = await navigator.wakeLock?.request('screen');
-    if (s?.fase === 'debate') despierta = cierre; else cierre?.release();
+    if (s?.fase === 'debate' || s?.movil === 'sala') despierta = cierre; else cierre?.release();
   } catch { /* el navegador no lo permite */ }
 }
 function soltarPantalla() { despierta?.release().catch(() => {}); despierta = null; }
@@ -131,7 +163,7 @@ function palanca(etiqueta, activa, alCambiar) {
   return h('input.palanca', { type: 'checkbox', role: 'switch', 'aria-label': etiqueta, checked: activa, onchange: (e) => alCambiar(e.target.checked) });
 }
 
-function pantallaAjustes() {
+function pantallaAjustes(enSala = false) {
   const mesa = h('ul.mesa');
   const notaJugadores = h('p.nota');
   const cuenta = h('output');
@@ -170,13 +202,15 @@ function pantallaAjustes() {
 
   function refrescar(nuevasDesde = Infinity) {
     const n = ajustes.nombres.length;
-    const tope = motor.maxImpostores(n);
-    ajustes.impostores = Math.min(Math.max(1, ajustes.impostores), n >= motor.MIN_JUGADORES ? tope : Math.max(1, ajustes.impostores));
+    const deSala = ajustes.movil === 'sala';
+    // En una sala aún no se sabe cuántos seréis: se recorta al empezar.
+    const tope = motor.maxImpostores(deSala ? motor.MAX_JUGADORES : n);
+    ajustes.impostores = Math.max(1, deSala || n >= motor.MIN_JUGADORES ? Math.min(ajustes.impostores, tope) : ajustes.impostores);
     mesa.replaceChildren(...ajustes.nombres.map((nombre, k) => h('li', { style: 'position:relative' },
       h(k >= nuevasDesde ? 'div.carta.nueva' : 'div.carta', {}, h('span', {}, nombre)),
       h('button.quitar', { type: 'button', 'aria-label': `Quitar a ${nombre}`, onclick: () => { ajustes.nombres.splice(k, 1); refrescar(); } }, h('i', {}, '×')))));
     const faltan = motor.MIN_JUGADORES - n;
-    notaJugadores.textContent = n === 0 ? 'Escribe un nombre y pulsa Añadir. También valen varios separados por comas.'
+    notaJugadores.textContent = deSala ? 'Añádete a ti y a quien vaya a mirar su ficha en este móvil. Los demás entran con el código y ponen su nombre.' : n === 0 ? 'Escribe un nombre y pulsa Añadir. También valen varios separados por comas.'
       : faltan > 0 ? `${faltan === 1 ? 'Falta 1 jugador' : `Faltan ${faltan} jugadores`} para empezar.`
         : `${n} jugadores en la mesa.`;
     cuenta.textContent = ajustes.impostores;
@@ -186,12 +220,12 @@ function pantallaAjustes() {
     filaConocen.style.display = ajustes.impostores < 2 ? 'none' : '';
     notaMovil.textContent = ajustes.movil === 'uno'
       ? 'El móvil va pasando de mano en mano para que cada uno vea su ficha.'
-      : 'Mandas un enlace al grupo y cada uno ve su ficha en su móvil. El tuyo lleva la votación y los puntos.';
+      : 'Se crea una sala con un código. Quien entre ve la ficha en su móvil; a quien no tenga, le pasas el tuyo.';
     notaDificultad.textContent = motor.DIFICULTADES[ajustes.dificultad].explica;
     const palabras = motor.contarPalabras(elegidas());
     resumen.textContent = palabras ? `${elegidas().length} categorías, ${palabras.toLocaleString('es-ES')} palabras` : 'Elige al menos una categoría';
-    empezar.textContent = ajustes.movil === 'uno' ? 'Repartir fichas' : 'Crear enlace';
-    empezar.disabled = faltan > 0 || !palabras;
+    empezar.textContent = enSala ? 'Volver a la sala' : deSala ? 'Crear sala' : 'Repartir fichas';
+    empezar.disabled = (!deSala && faltan > 0) || !palabras;
     guardarAjustes();
   }
 
@@ -231,9 +265,10 @@ function pantallaAjustes() {
   return [
     h('header', {}, h('div.portada', {}, h('h1', {}, 'El impostor'), h('img', { src: './iconos/icono.svg', alt: '' })),
       h('p.lema', {}, 'Todos veis la misma palabra menos uno. Descubridlo antes de que la adivine.')),
-    h('section.bloque', {}, h('h2', {}, '¿Quién juega?'), alta, notaJugadores, mesa),
-    h('section.bloque', {}, h('h2', {}, '¿Con qué móvil?'),
-      opciones('Con qué móvil', [['uno', 'Uno para todos'], ['varios', 'Cada uno el suyo']], ajustes.movil, (v) => { ajustes.movil = v; refrescar(); }), notaMovil),
+    !enSala && boton('Unirse con un código', () => { s = { movil: 'sala', lleva: false }; ir({ fase: 'codigo' }); }, 'button.boton.dos.unirse'),
+    !enSala && h('section.bloque', {}, h('h2', {}, '¿Con qué móvil?'),
+      opciones('Con qué móvil', [['uno', 'Uno para todos'], ['sala', 'Cada uno el suyo']], ajustes.movil, (v) => { ajustes.movil = v; refrescar(); }), notaMovil),
+    !enSala && h('section.bloque', {}, h('h2', {}, '¿Quién juega?'), alta, notaJugadores, mesa),
     h('section.bloque', {}, h('h2', {}, 'Dificultad'),
       opciones('Dificultad', motor.DIFICULTADES.map((d, k) => [k, d.nombre]), ajustes.dificultad, (v) => { ajustes.dificultad = v; refrescar(); }), notaDificultad),
     h('section.bloque', {}, h('h2', {}, 'Reglas de la mesa'),
@@ -256,18 +291,169 @@ function pantallaAjustes() {
 }
 
 function comenzar() {
-  const usadas = new Set(leer('usadas', []));
-  const partida = motor.crearPartida({ ...ajustes, categorias: elegidas() }, usadas);
-  s = { partida, movil: ajustes.movil, lleva: true, yo: null };
-  abrirRonda(1, ajustes.movil === 'varios' ? 'compartir' : 'ficha');
+  if (s) { ir({ fase: 'sala' }); return; } // venía de la sala a cambiar ajustes
+  if (ajustes.movil === 'sala') {
+    s = { movil: 'sala', lleva: true, codigo: codigoNuevo(), jugadores: ajustes.nombres.map((n) => ({ n, id: null })), partida: null, ronda: 0, vistas: [], eliminados: [], huella: motor.HUELLA };
+    ir({ fase: 'sala' });
+    return;
+  }
+  s = { partida: nuevaPartida(ajustes.nombres), movil: 'uno', lleva: true, yo: null };
+  abrirRonda(1);
+}
+
+const nuevaPartida = (nombres) => motor.crearPartida({ ...ajustes, nombres, categorias: elegidas() }, new Set(leer('usadas', [])));
+
+// -------------------------------------------------------------- sala en directo
+// El móvil del anfitrión manda: guarda la partida y difunde su estado completo
+// en cada cambio y cada pocos segundos. Los demás solo piden (entrar, vista,
+// salir) y repiten hasta ver su petición reflejada, así que da igual que se
+// pierda un mensaje.
+let sala = null;
+let pulso = null;
+let envio = null;
+let ultimo = 0; // número del último estado recibido
+let clavePantalla = '';
+let oido = 0;
+
+function atenderSala() {
+  const codigo = s?.movil === 'sala' ? s.codigo : null;
+  if (sala && sala.codigo !== codigo) {
+    const vieja = sala;
+    setTimeout(() => vieja.cerrar(), 600); // deja salir el último mensaje
+    sala = null;
+    clearInterval(pulso);
+  }
+  if (codigo && !sala) {
+    ultimo = 0; clavePantalla = !s.lleva && s.est ? claveInvitado() : ''; oido = 0;
+    const esta = abrirSala(codigo, {
+      alRecibir: (m) => { if (sala === esta && s) try { (s.lleva ? atender : seguir)(m); } catch { /* mensaje mal formado */ } },
+      alCambiar: () => { if (sala !== esta) return; latir(); alCambiar?.(); },
+    });
+    sala = esta;
+    pulso = setInterval(() => { latir(); alCambiar?.(); }, 4000);
+  }
+}
+
+function latir() {
+  if (!s || !sala) return;
+  if (s.lleva) difundir();
+  else if (s.nombre) sala.enviar({ t: 'entrar', id: miId, nombre: s.nombre });
+  else sala.enviar({ t: 'hola' });
+}
+
+function difundir() {
+  if (!sala || !s?.lleva || envio) return;
+  envio = setTimeout(() => {
+    envio = null;
+    if (!sala || !s?.lleva) return;
+    s.n = Math.max((s.n ?? 0) + 1, Date.now());
+    const enRonda = s.fase !== 'sala' && s.fase !== 'ajustes';
+    sala.enviar({
+      t: 'estado', n: s.n, h: motor.HUELLA, fase: enRonda ? s.fase : 'sala', ronda: s.ronda,
+      p: enRonda ? motor.codificar(s.partida) : null,
+      j: s.jugadores.map((j) => [j.n, j.id]), v: s.vistas, e: s.eliminados,
+      a: s.elegido ?? null, d: Boolean(s.descubierta), g: s.ganador ?? null,
+      q: s.fase === 'debate' && s.fin ? Math.max(0, s.fin - Date.now()) : null,
+      m: s.fase === 'resultado' ? s.partida.nombres.map((n) => marcador[n] ?? 0) : null,
+    });
+  }, 100);
+}
+
+const limpiarNombre = (t) => String(t).trim().replace(/\s+/g, ' ').slice(0, motor.MAX_NOMBRE).trim();
+
+// Lo que hace el anfitrión con las peticiones de los demás.
+function atender(m) {
+  const mio = s.jugadores.findIndex((j) => j.id && j.id === m.id);
+  const enSala = !s.partida || ['sala', 'ajustes', 'resultado'].includes(s.fase);
+  if (m.t === 'hola') { difundir(); return; }
+  if (typeof m.id !== 'string' || !/^[a-z0-9]{4,12}$/.test(m.id)) return;
+  if (m.t === 'entrar' && mio < 0) {
+    const nombre = limpiarNombre(m.nombre);
+    if (!nombre) return;
+    const k = s.jugadores.findIndex((j) => motor.normalizar(j.n) === motor.normalizar(nombre));
+    if (k >= 0 && s.jugadores[k].id) { sala.enviar({ t: 'no', id: m.id, porque: `Ya hay alguien que se llama ${nombre}. Elige otro nombre.` }); return; }
+    if (k < 0 && s.jugadores.length >= motor.MAX_JUGADORES) { sala.enviar({ t: 'no', id: m.id, porque: 'La sala está llena.' }); return; }
+    if (k >= 0) s.jugadores[k].id = m.id;
+    else s.jugadores.push({ n: nombre, id: m.id, solo: true });
+  } else if (m.t === 'vista' && mio >= 0 && s.partida?.semilla === m.s && mio < s.partida.nombres.length) {
+    if (!s.vistas.includes(mio)) s.vistas.push(mio);
+  } else if (m.t === 'salir' && mio >= 0) {
+    // A mitad de ronda no se borra a nadie: su ficha pasa a este móvil.
+    if (enSala && s.jugadores[mio].solo) s.jugadores.splice(mio, 1);
+    else s.jugadores[mio].id = null;
+  }
+  escribir('sesion', s);
+  alCambiar?.();
+  difundir();
+}
+
+// Lo que hace un invitado con el estado que difunde el anfitrión.
+function seguir(m) {
+  if (m.t === 'no' && m.id === miId) { s.nombre = null; escribir('sesion', s); clavePantalla = ''; pintar(); avisar(String(m.porque)); return; }
+  if (m.t === 'fin') { salir(); avisar('El anfitrión ha cerrado la sala'); return; }
+  if (m.t !== 'estado' || !(m.n > ultimo)) return;
+  ultimo = m.n;
+  oido = Date.now();
+  if (m.h !== motor.HUELLA) { s.est = null; s.partida = null; mostrarError('version'); return; }
+  const partida = m.p ? motor.descodificar(m.p).partida : null;
+  if ((m.p && !partida) || !Array.isArray(m.j) || !Array.isArray(m.v) || !Array.isArray(m.e)) return;
+  const yo = m.j.findIndex((j) => j[1] === miId);
+  Object.assign(s, {
+    est: m, partida, ronda: Number(m.ronda), vistas: m.v, eliminados: m.e,
+    yo: partida && yo >= 0 && yo < partida.nombres.length ? yo : null,
+    fin: m.q === null ? null : Date.now() + m.q,
+  });
+  if (yo >= 0) s.nombre = String(m.j[yo][0]);
+  escribir('sesion', s);
+  avisarVista();
+  const clave = claveInvitado();
+  if (clave !== clavePantalla) { clavePantalla = clave; pintar(); } else alCambiar?.();
+}
+
+// Mientras no cambie, la pantalla del invitado se actualiza sin repintarse: si
+// no, se le caería la ficha de la mano a quien la está mirando.
+const claveInvitado = () => JSON.stringify([s.est.j.some((j) => j[1] === miId), s.yo, s.est.p, s.est.ronda, s.est.fase === 'resultado']);
+
+function avisarVista() {
+  if (s.partida && s.mia === s.partida.semilla && !s.vistas.includes(s.yo)) sala?.enviar({ t: 'vista', id: miId, s: s.mia });
+}
+
+const codigoBonito = (c) => `${c.slice(0, 3)} ${c.slice(3)}`;
+
+// Alta de un nombre: lo usan la sala y la entrada con código.
+function formularioNombre(texto, alEnviar) {
+  const campo = h('input', { type: 'text', placeholder: 'Nombre', 'aria-label': 'Nombre del jugador', autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'done' });
+  return h('form.alta', { onsubmit: (e) => { e.preventDefault(); const n = limpiarNombre(campo.value); campo.value = ''; if (n) alEnviar(n); } }, campo, h('button', { type: 'submit' }, texto));
+}
+
+function dibujarQr(url) {
+  const qr = qrcode(0, 'L');
+  qr.addData(url);
+  qr.make();
+  const dibujo = h('div.qr', { role: 'img', 'aria-label': 'Código QR para entrar en la partida' });
+  dibujo.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); // solo cuadrados: la librería no mete texto
+  return dibujo;
+}
+
+async function copiarUrl(url) {
+  try { await navigator.clipboard.writeText(url); avisar('Enlace copiado'); } catch { prompt('Copia el enlace:', url); }
+}
+async function mandarUrl(url, texto) {
+  if (!navigator.share) return copiarUrl(url);
+  try { await navigator.share({ title: 'El impostor', text: texto, url }); } catch (e) { if (e.name !== 'AbortError') copiarUrl(url); }
 }
 
 // ------------------------------------------------------------ piezas comunes
+function botonSalir(texto = 'Salir') {
+  return h('button.enlace', { type: 'button', onclick: () => {
+    const pregunta = s.fase === 'codigo' ? null : s.movil === 'sala' && s.lleva ? '¿Cerrar la sala? Se cierra para todos. Los puntos se guardan.'
+      : s.lleva ? '¿Salir de la partida? Los puntos se guardan.' : '¿Salir de la partida?';
+    if (!pregunta || confirm(pregunta)) salir();
+  } }, texto);
+}
+
 function barra(...derecha) {
-  return h('div.barra', {}, h('strong', {}, `Ronda ${s.ronda}`), ...derecha,
-    h('button.enlace', { type: 'button', onclick: () => {
-      if (confirm(s.lleva ? '¿Salir de la partida? Los puntos se guardan.' : '¿Salir de la partida?')) salir();
-    } }, 'Salir'));
+  return h('div.barra', {}, h('strong', {}, `Ronda ${s.ronda}`), ...derecha, botonSalir());
 }
 
 // El botón principal va fijo abajo, a mano del pulgar; lo secundario, encima.
@@ -353,27 +539,185 @@ function apuntarUsada() {
 
 // ----------------------------------------------------------------- pantallas
 const PANTALLAS = {
+  // ---- sala: anfitrión
+  sala() {
+    const url = `${location.origin}${location.pathname}#sala=${s.codigo}`;
+    const estado = h('p.nota', { role: 'status' });
+    const mesa = h('ul.mesa');
+    const empezar = boton('', () => abrirRonda(s.ronda + 1));
+    const abierta = Date.now();
+    alCambiar = () => {
+      const n = s.jugadores.length;
+      const imp = Math.min(ajustes.impostores, motor.maxImpostores(n));
+      estado.textContent = sala?.conectada ? 'Sala abierta. Deja esta página a la vista mientras entran.'
+        : Date.now() - abierta < 8000 ? 'Abriendo la sala…'
+          : 'La sala no conecta. Revisa los datos o el wifi. También podéis jugar con este móvil o con un enlace sin conexión.';
+      mesa.replaceChildren(...s.jugadores.map((j, k) => h('li', { style: 'position:relative' },
+        h('div.carta', {}, h('span', {}, j.n, h('small', {}, j.id ? 'Su móvil' : 'Este móvil'))),
+        h('button.quitar', { type: 'button', 'aria-label': `Quitar a ${j.n}`, onclick: () => { s.jugadores.splice(k, 1); cambiado(); } }, h('i', {}, '×')))));
+      empezar.disabled = n < motor.MIN_JUGADORES;
+      empezar.textContent = n < motor.MIN_JUGADORES ? `Falta${motor.MIN_JUGADORES - n === 1 ? '' : 'n'} ${motor.MIN_JUGADORES - n} para empezar`
+        : `Empezar: ${n} jugadores, ${imp} impostor${imp > 1 ? 'es' : ''}`;
+    };
+    const cambiado = () => { escribir('sesion', s); alCambiar(); difundir(); };
+    alCambiar();
+    return [
+      h('div.barra', {}, h('strong', {}, 'Sala'), h('button.enlace', { type: 'button', onclick: () => ir({ fase: 'ajustes' }) }, 'Ajustes'), botonSalir()),
+      h('div.entrada', {}, dibujarQr(url), h('div', {}, h('p', {}, 'Código'), h('h1.codigo', { 'aria-label': `Código ${[...s.codigo].join(' ')}` }, codigoBonito(s.codigo)))),
+      h('p', {}, 'Entrad en la página, tocad «Unirse con un código» y escribidlo. O escanead el QR.'),
+      estado,
+      h('section.bloque', {}, h('h2', {}, 'En la mesa'),
+        formularioNombre('Añadir', (n) => {
+          if (s.jugadores.some((j) => motor.normalizar(j.n) === motor.normalizar(n))) avisar(`${n} ya está en la mesa`);
+          else if (s.jugadores.length >= motor.MAX_JUGADORES) avisar(`Caben ${motor.MAX_JUGADORES} jugadores como mucho`);
+          else { s.jugadores.push({ n, id: null }); cambiado(); }
+        }),
+        h('p.nota', {}, 'Añade a mano solo a quien vaya a mirar su ficha en este móvil, tú incluido.'), mesa),
+      pie(empezar, boton('Mandar enlace', () => mandarUrl(url, `Entra en la sala ${codigoBonito(s.codigo)}:`), 'button.boton.dos'),
+        boton('Jugar con un enlace sin conexión', () => {
+          const nombres = s.jugadores.map((j) => j.n);
+          if (nombres.length < motor.MIN_JUGADORES) { avisar('Añade antes los nombres de todos'); return; }
+          if (!confirm('Se cierra la sala y se crea un enlace que funciona sin conexión. ¿Seguir?')) return;
+          sala?.enviar({ t: 'fin' });
+          s = { partida: nuevaPartida(nombres), movil: 'varios', lleva: true, yo: null };
+          abrirRonda(1, 'compartir');
+        }, 'button.enlace')),
+    ];
+  },
+
+  ajustes: () => pantallaAjustes(true),
+
+  // Nadie empieza a debatir hasta que todas las fichas se han levantado.
+  esperar() {
+    const { nombres } = s.partida;
+    const manual = s.movil === 'varios'; // sin conexión no hay forma de saberlo: se marca a mano
+    const titulo = h('h1.titulo', {});
+    const texto = h('p');
+    const mesa = h('ul.mesa.sospechosos');
+    const debatir = boton('', aDebatir);
+    alCambiar = () => {
+      const faltan = nombres.filter((_, k) => !s.vistas.includes(k));
+      titulo.textContent = faltan.length ? 'Faltan fichas' : 'Todas vistas';
+      texto.textContent = !faltan.length ? 'Ya podéis empezar.'
+        : manual ? 'Toca a cada uno cuando te diga que ha levantado la suya.'
+          : `Por levantar: ${lista(faltan)}. Si alguien se ha quedado sin móvil, toca su nombre y que la mire aquí.`;
+      debatir.disabled = faltan.length > 0;
+      debatir.textContent = faltan.length ? `Falta${faltan.length === 1 ? '' : 'n'} ${faltan.length} por levantar` : 'Empezar el debate';
+      mesa.replaceChildren(...nombres.map((nombre, k) => {
+        const vista = s.vistas.includes(k);
+        return h('li', {}, h(vista ? 'button.carta.vista' : 'button.carta', {
+          type: 'button', disabled: vista && !manual, 'aria-label': `${nombre}: ficha ${vista ? 'vista' : 'sin ver'}`,
+          onclick: () => {
+            if (manual) { s.vistas = vista ? s.vistas.filter((x) => x !== k) : [...s.vistas, k]; escribir('sesion', s); alCambiar(); return; }
+            if (!s.jugadores[k].id || confirm(`¿Que ${nombre} mire su ficha en este móvil?`)) { s.jugadores[k].id = null; ir({ jugador: k, fase: 'ficha' }); }
+          },
+        }, h('span', {}, nombre, h('small', {}, vista ? 'Vista' : 'Sin ver'))));
+      }));
+    };
+    alCambiar();
+    return [barra(), titulo, texto, mesa, pie(debatir)];
+  },
+
+  // ---- sala: invitados
+  codigo() {
+    const campo = h('input.codigo', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '7', placeholder: '000 000', 'aria-label': 'Código de la sala' });
+    const entrar = boton('Entrar', () => unir());
+    const cifras = () => campo.value.replace(/\D/g, '').slice(0, 6);
+    const unir = () => { if (cifras().length === 6) ir({ codigo: cifras(), fase: 'invitado', nombre: null, est: null }); };
+    campo.addEventListener('input', () => {
+      const c = cifras();
+      campo.value = c.length > 3 ? codigoBonito(c) : c;
+      entrar.disabled = c.length < 6;
+    });
+    entrar.disabled = true;
+    setTimeout(() => campo.focus(), 50);
+    return [
+      h('div.barra', {}, h('strong', {}, 'Unirse'), botonSalir('Volver')),
+      h('form.centro', { onsubmit: (e) => { e.preventDefault(); unir(); } }, h('h1', {}, 'Código de la sala'),
+        h('p', {}, 'Lo ves en el móvil de quien ha creado la partida.'), campo),
+      pie(entrar),
+    ];
+  },
+
+  invitado() {
+    const m = s.est;
+    if (!m) {
+      const texto = h('p');
+      const desde = Date.now();
+      alCambiar = () => {
+        texto.textContent = Date.now() - desde < 9000 ? 'Un momento, se tarda unos segundos.'
+          : sala?.conectada ? 'No la encuentro. Comprueba el código y que quien la creó tenga la página abierta.'
+            : 'Este móvil no consigue conectar. Revisa los datos o el wifi.';
+      };
+      alCambiar();
+      return [h('div.barra', {}, h('strong', {}, 'Unirse'), botonSalir()),
+        h('div.centro', {}, h('h1', {}, `Buscando la sala ${codigoBonito(s.codigo)}`), texto),
+        h('div.pie', {}, boton('Cambiar el código', () => ir({ fase: 'codigo', codigo: null }), 'button.boton.dos'))];
+    }
+    const dentro = m.j.some((j) => j[1] === miId);
+    const pedir = (nombre) => { s.nombre = nombre; escribir('sesion', s); latir(); };
+    if (!dentro) {
+      const mesa = h('ul.mesa.sospechosos');
+      alCambiar = () => {
+        const libres = s.est.j.filter((j) => !j[1]).map((j) => String(j[0]));
+        mesa.replaceChildren(...libres.map((n) => h('li', {}, h('button.carta', { type: 'button', onclick: () => pedir(n) }, h('span', {}, n)))));
+      };
+      alCambiar();
+      return [h('div.barra', {}, h('strong', {}, `Sala ${codigoBonito(s.codigo)}`), botonSalir()),
+        h('h1.titulo', {}, '¿Cómo te llamas?'), h('p', {}, 'Escribe tu nombre, o tócalo si ya está en la mesa.'),
+        h('div', { style: 'margin-top:1rem' }, formularioNombre('Entrar', pedir)), mesa];
+    }
+    if (s.yo === null || (m.fase !== 'resultado' && !s.partida)) {
+      const gente = h('p');
+      alCambiar = () => { gente.textContent = `En la mesa: ${lista(s.est.j.map((j) => String(j[0])))}.`; };
+      alCambiar();
+      return [h('div.barra', {}, h('strong', {}, `Sala ${codigoBonito(s.codigo)}`), botonSalir()),
+        h('div.centro', {}, h('h1', {}, `Estás dentro, ${s.nombre}`),
+          h('p', {}, s.partida ? 'Hay una ronda en marcha. Entras en la siguiente.' : 'Tu ficha saldrá aquí en cuanto empiece la partida.'), gente)];
+    }
+    if (m.fase === 'resultado') return [barra(), ...cuerpoResultado(m.g, m.m ?? []), h('p.instruccion', { style: 'margin-top:1.5rem' }, 'La siguiente ronda empieza sola cuando el anfitrión la reparta.')];
+    // Durante toda la ronda se queda la ficha, y debajo lo que va pasando.
+    const { nombres } = s.partida;
+    const texto = h('p.instruccion', { role: 'status' });
+    alCambiar = () => {
+      const e = s.est;
+      const nombre = (k) => nombres[k] ?? '';
+      const faltan = nombres.filter((_, k) => !s.vistas.includes(k));
+      const queda = s.fin ? Math.max(0, Math.ceil((s.fin - Date.now()) / 1000)) : null;
+      const primero = nombres.map((_, k) => (reparto.empieza + k) % nombres.length).find((k) => !s.eliminados.includes(k));
+      texto.textContent = Date.now() - oido > 15000 && oido ? 'Sin señal del anfitrión. Tu ficha sigue aquí.'
+        : s.eliminados.includes(s.yo) && e.fase !== 'veredicto' ? 'Estás fuera de esta ronda: ni una palabra.'
+          : e.fase === 'debate' ? `Empieza ${nombre(primero)}, y seguís hacia la izquierda.${queda === null ? '' : queda ? ` Quedan ${Math.floor(queda / 60)}:${String(queda % 60).padStart(2, '0')}.` : ' ¡A votar!'}`
+            : e.fase === 'votar' ? 'Contad tres y señalad todos a la vez.'
+              : e.fase === 'veredicto' ? (e.d ? `${nombre(e.a)} era ${reparto.impostores.includes(e.a) ? 'impostor' : 'inocente'}.` : `Habéis acusado a ${nombre(e.a)}.`)
+                : e.fase === 'intento' ? 'Último intento: a ver si adivinan la palabra.'
+                  : s.mia !== s.partida.semilla ? 'Levanta tu ficha sin que nadie la vea.'
+                    : faltan.length ? `Ficha vista. Por levantar: ${lista(faltan)}.` : 'Todas vistas. El anfitrión da la salida.';
+    };
+    alCambiar();
+    latido = setInterval(alCambiar, 1000);
+    return [
+      barra(),
+      h('div.reparto', {}, naipe({
+        nombre: nombres[s.yo],
+        sinVer: s.mia !== s.partida.semilla,
+        contenido: () => contenidoFicha(s.yo),
+        alVer: () => { s.mia = s.partida.semilla; escribir('sesion', s); avisarVista(); alCambiar?.(); },
+      })),
+      texto,
+    ];
+  },
+
+  // ---- enlace sin conexión
   compartir() {
     const url = `${location.origin}${location.pathname}#${motor.codificar(s.partida)}`;
-    const qr = qrcode(0, 'L');
-    qr.addData(url);
-    qr.make();
-    const dibujo = h('div.qr', { role: 'img', 'aria-label': 'Código QR con el enlace de la partida' });
-    dibujo.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); // solo cuadrados: la librería no mete texto
-    const copiar = async () => {
-      try { await navigator.clipboard.writeText(url); avisar('Enlace copiado'); } catch { prompt('Copia el enlace:', url); }
-    };
-    const mandar = async () => {
-      if (!navigator.share) return copiar();
-      try { await navigator.share({ title: 'El impostor', text: 'Entra y elige tu nombre:', url }); } catch (e) { if (e.name !== 'AbortError') copiar(); }
-    };
     return [
       barra(),
       h('h1.titulo', {}, 'Que entren todos'),
       h('p', {}, 'Que escaneen el código o abran el enlace, y que cada uno elija su nombre.'),
-      dibujo,
-      pie([boton('Mandar enlace', mandar), boton('Ya están', () => ir({ fase: s.yo === null ? 'quien' : 'ficha' }), 'button.boton.dos')],
-        navigator.share && boton('Copiar enlace', copiar, 'button.enlace')),
+      dibujarQr(url),
+      pie([boton('Mandar enlace', () => mandarUrl(url, 'Entra y elige tu nombre:')), boton('Ya están', () => ir({ fase: s.yo === null ? 'quien' : 'ficha' }), 'button.boton.dos')],
+        navigator.share && boton('Copiar enlace', () => copiarUrl(url), 'button.enlace')),
     ];
   },
 
@@ -383,44 +727,50 @@ const PANTALLAS = {
       h('h1.titulo', {}, '¿Quién eres?'),
       h('p', {}, 'Toca tu nombre. En este móvil solo saldrá tu ficha.'),
       h('ul.mesa.sospechosos', {}, s.partida.nombres.map((nombre, k) => h('li', {},
-        h('button.carta', { type: 'button', onclick: () => ir({ yo: k, fase: 'ficha', vista: false }) }, h('span', {}, nombre))))),
+        h('button.carta', { type: 'button', onclick: () => ir({ yo: k, jugador: k, fase: 'ficha' }) }, h('span', {}, nombre))))),
     ];
   },
 
   ficha() {
     const { nombres } = s.partida;
     const propio = s.movil === 'varios';
-    const jugador = propio ? s.yo : s.turno;
-    const ultimo = propio || s.turno === nombres.length - 1;
+    const { jugador } = s;
+    const proximo = propio ? undefined : siguienteAqui(jugador);
+    const vista = () => s.vistas.includes(jugador);
     const siguiente = boton('', () => {
+      if (!vista()) return;
       if (propio && !s.lleva) abrirRonda(s.ronda + 1);
-      else if (ultimo) ir({ fase: 'debate', fin: ajustes.minutos ? Date.now() + ajustes.minutos * 60000 : null });
-      else ir({ turno: s.turno + 1, vista: false });
+      else if (proximo !== undefined) ir({ jugador: proximo });
+      else if (s.movil === 'uno') aDebatir();
+      else ir({ fase: 'esperar' });
     });
-    siguiente.textContent = propio ? (s.lleva ? 'Todos la han visto, a debatir' : `Pasar a la ronda ${s.ronda + 1}`)
-      : ultimo ? 'Todos la han visto, a debatir' : `Pasar el móvil a ${nombres[s.turno + 1]}`;
-    siguiente.disabled = !s.vista;
+    siguiente.textContent = propio && !s.lleva ? `Pasar a la ronda ${s.ronda + 1}`
+      : proximo !== undefined ? `Pasar el móvil a ${nombres[proximo]}`
+        : s.movil === 'uno' ? 'Todos la han visto, a debatir' : 'Seguir';
     const instruccion = h('p.instruccion');
-    const explicar = () => instruccion.replaceChildren(...(!s.vista
-      ? (propio ? ['Levanta tu ficha sin que nadie la vea.'] : [h('b', {}, `Turno de ${nombres[jugador]}. `), 'Levántala sin que nadie la vea; al soltarla se tapa.'])
-      : propio && !s.lleva
-        ? [`Empieza ${nombres[reparto.empieza]}. Cuando acabe la votación, pasa a la ronda ${s.ronda + 1}.`]
-        : ['Ficha vista. Puedes volver a mirarla si no te has quedado con ella.']));
+    const explicar = () => {
+      siguiente.disabled = !vista();
+      instruccion.replaceChildren(...(!vista()
+        ? (propio ? ['Levanta tu ficha sin que nadie la vea.'] : [h('b', {}, `Turno de ${nombres[jugador]}. `), 'Levántala sin que nadie la vea; al soltarla se tapa.'])
+        : propio && !s.lleva
+          ? [`Empieza ${nombres[reparto.empieza]}. Cuando acabe la votación, pasa a la ronda ${s.ronda + 1}.`]
+          : [s.movil === 'sala' && proximo === undefined ? 'Ficha vista. Devuélvele el móvil al anfitrión.' : 'Ficha vista. Puedes volver a mirarla si no te has quedado con ella.']));
+    };
     explicar();
     return [
       barra(propio && s.lleva && h('button.enlace', { type: 'button', onclick: () => ir({ fase: 'compartir' }) }, 'Ver enlace')),
       h('div.reparto', {}, naipe({
         nombre: nombres[jugador],
-        sinVer: !s.vista,
+        sinVer: !vista(),
         contenido: () => contenidoFicha(jugador),
-        alVer: () => { s.vista = true; escribir('sesion', s); apuntarUsada(); siguiente.disabled = false; explicar(); },
+        alVer: () => { if (!vista()) s.vistas.push(jugador); escribir('sesion', s); difundir(); apuntarUsada(); explicar(); },
       })),
       instruccion,
       pie(siguiente,
         propio && !s.lleva && h('div', {},
           s.ronda > 1 && boton(`Volver a la ronda ${s.ronda - 1}`, () => abrirRonda(s.ronda - 1), 'button.enlace'),
-          boton(`No soy ${nombres[jugador]}`, () => ir({ fase: 'quien', yo: null }), 'button.enlace'),
-          !s.vista && boton('Saltar ronda', () => abrirRonda(s.ronda + 1), 'button.enlace'))),
+          boton(`No soy ${nombres[jugador]}`, () => ir({ fase: 'quien', yo: null, vistas: [] }), 'button.enlace'),
+          !vista() && boton('Saltar ronda', () => abrirRonda(s.ronda + 1), 'button.enlace'))),
     ];
   },
 
@@ -469,7 +819,7 @@ const PANTALLAS = {
       h('p', {}, `Contad tres y señalad todos a la vez. Tocad al más votado. ${quedan === 1 ? 'Queda 1 impostor.' : `Quedan ${quedan} impostores.`}`),
       h('ul.mesa.sospechosos', {}, cartas.map((c) => h('li', {}, c))),
       pie(acusar,
-        boton('Hay empate, otra vuelta de pistas', () => ir({ fase: 'debate', fin: ajustes.minutos ? Date.now() + ajustes.minutos * 60000 : null }), 'button.boton.dos'),
+        boton('Hay empate, otra vuelta de pistas', () => ir({ fase: 'debate', fin: finDebate() }), 'button.boton.dos'),
         boton('Nos rendimos', () => { if (confirm('¿Os rendís? Ganan los impostores.')) terminar('impostores'); }, 'button.enlace')),
     ];
   },
@@ -482,7 +832,7 @@ const PANTALLAS = {
     const estado = motor.estadoRonda(s.partida, reparto, eliminados);
     const texto = h('p.instruccion');
     const seguir = boton('Seguir', () => {
-      if (estado === 'sigue') ir({ eliminados, fase: 'debate', fin: ajustes.minutos ? Date.now() + ajustes.minutos * 60000 : null });
+      if (estado === 'sigue') ir({ eliminados, fase: 'debate', fin: finDebate() });
       else if (estado === 'impostores') { s.eliminados = eliminados; terminar('impostores'); }
       else if (ajustes.ultimoIntento) ir({ eliminados, fase: 'intento', descubierta: false });
       else { s.eliminados = eliminados; terminar('inocentes'); }
@@ -503,7 +853,7 @@ const PANTALLAS = {
         fija: true,
         sinVer: !s.descubierta,
         contenido: () => [h('p', {}, nombre, ' era'), h('p.palabra', { style: rotulo(culpable ? 'impostor' : 'inocente') }, culpable ? 'Impostor' : 'Inocente')],
-        alVer: () => { s.descubierta = true; escribir('sesion', s); vibrar(culpable ? [80, 60, 200] : 40); contar(); },
+        alVer: () => { s.descubierta = true; escribir('sesion', s); difundir(); vibrar(culpable ? [80, 60, 200] : 40); contar(); },
       })),
       texto,
       pie(seguir),
@@ -529,29 +879,39 @@ const PANTALLAS = {
   },
 
   resultado() {
-    const malos = reparto.impostores.map((k) => s.partida.nombres[k]);
-    const puntos = s.partida.nombres.map((n) => [n, marcador[n] ?? 0]).sort((a, b) => b[1] - a[1]);
+    const enSala = s.movil === 'sala';
     return [
       barra(),
-      h('h1.titulo', {}, s.ganador === 'impostores' ? (malos.length > 1 ? 'Ganan los impostores' : 'Gana el impostor') : 'Ganan los inocentes'),
-      h('p', {}, `${malos.length > 1 ? 'Los impostores eran' : 'El impostor era'} ${lista(malos)}.`),
-      h('div', { style: 'margin:1rem 0 1.5rem' }, solucion()),
-      h('h2', {}, 'Puntos'),
-      h('ol.marcador', { style: 'margin-top:.5rem' }, puntos.map(([n, p]) => h('li', {}, n, h('b', {}, String(p))))),
+      ...cuerpoResultado(s.ganador, s.partida.nombres.map((n) => marcador[n] ?? 0)),
       pie(boton('Siguiente ronda', siguienteRonda),
         s.movil === 'varios' && h('p', {}, `Decid a todos que pasen a la ronda ${s.ronda + 1}.`),
-        boton('Cambiar jugadores o ajustes', salir, 'button.boton.dos'),
-        boton('Poner los puntos a cero', () => { if (confirm('¿Borrar los puntos de todos?')) { marcador = {}; escribir('marcador', marcador); pintar(); } }, 'button.enlace')),
+        boton(enSala ? 'Volver a la sala' : 'Cambiar jugadores o ajustes', () => (enSala ? ir({ fase: 'sala' }) : salir()), 'button.boton.dos'),
+        boton('Poner los puntos a cero', () => { if (confirm('¿Borrar los puntos de todos?')) { marcador = {}; escribir('marcador', marcador); ir({}); } }, 'button.enlace')),
     ];
   },
 };
+
+function cuerpoResultado(ganador, puntos) {
+  const malos = reparto.impostores.map((k) => s.partida.nombres[k]);
+  const orden = s.partida.nombres.map((n, k) => [n, puntos[k] ?? 0]).sort((a, b) => b[1] - a[1]);
+  return [
+    h('h1.titulo', {}, ganador === 'impostores' ? (malos.length > 1 ? 'Ganan los impostores' : 'Gana el impostor') : 'Ganan los inocentes'),
+    h('p', {}, `${malos.length > 1 ? 'Los impostores eran' : 'El impostor era'} ${lista(malos)}.`),
+    h('div', { style: 'margin:1rem 0 1.5rem' }, solucion()),
+    h('h2', {}, 'Puntos'),
+    h('ol.marcador', { style: 'margin-top:.5rem' }, orden.map(([n, p]) => h('li', {}, n, h('b', {}, String(p))))),
+  ];
+}
 
 function solucion() {
   return h('div.solucion', {}, h('p', {}, 'La palabra era'), h('p.palabra', { style: rotulo(reparto.palabra, 12) }, reparto.palabra),
     h('p', {}, reparto.categoria), h('p', {}, 'Pista: ', h('b', {}, reparto.pista)));
 }
 
-function siguienteRonda() { abrirRonda(s.ronda + 1); }
+function siguienteRonda() {
+  if (s.movil === 'sala' && s.jugadores.length < motor.MIN_JUGADORES) ir({ fase: 'sala' });
+  else abrirRonda(s.ronda + 1);
+}
 
 function terminar(ganador) {
   marcador = motor.puntuar(marcador, s.partida, reparto, ganador);
@@ -560,32 +920,45 @@ function terminar(ganador) {
 }
 
 // ------------------------------------------------------------------ arranque
+function mostrarError(error) {
+  const version = error === 'version';
+  app.replaceChildren(h('div.centro', {}, h('h1', {}, version ? 'Hay una versión nueva' : 'Este enlace no funciona'),
+    h('p', {}, version
+      ? 'Tu móvil y el que creó la partida tienen listas de palabras distintas. Recargad los dos la página y volved a entrar.'
+      : 'Puede que se haya cortado al copiarlo. Pide que te lo manden otra vez.')),
+  h('div.pie', {}, version && boton('Recargar', () => location.reload()), boton('Crear mi propia partida', salir, 'button.boton.dos')));
+}
+
 function entrarPorEnlace() {
   const codigo = location.hash.slice(1);
-  if (!codigo) return;
+  if (!codigo) return false;
+  const enSala = codigo.match(/^sala=(\d{6})$/);
+  if (enSala) {
+    if (s?.movil === 'sala' && s.codigo === enSala[1]) return false;
+    s = { movil: 'sala', lleva: false };
+    ir({ codigo: enSala[1], fase: 'invitado', nombre: null, est: null, huella: motor.HUELLA });
+    return true;
+  }
   const { partida, error } = motor.descodificar(codigo);
-  if (error) {
-    s = null;
-    app.replaceChildren(h('div.centro', {}, h('h1', {}, error === 'version' ? 'Hay una versión nueva' : 'Este enlace no funciona'),
-      h('p', {}, error === 'version'
-        ? 'Tu móvil y el que creó la partida tienen listas de palabras distintas. Recargad los dos la página y cread un enlace nuevo.'
-        : 'Puede que se haya cortado al copiarlo. Pide que te lo manden otra vez.')),
-    h('div.pie', {}, error === 'version' && boton('Recargar', () => location.reload()), boton('Crear mi propia partida', salir, 'button.boton.dos')));
-    return true;
-  }
-  if (s?.partida.semilla !== partida.semilla) {
-    s = { partida, movil: 'varios', lleva: false, yo: null };
-    abrirRonda(1, 'quien');
-    return true;
-  }
+  if (error) { s = null; atenderSala(); mostrarError(error); return true; }
+  if (s?.partida?.semilla === partida.semilla) return false;
+  s = { partida, movil: 'varios', lleva: false, yo: null };
+  abrirRonda(1, 'quien');
+  return true;
 }
 
 function arrancar() {
   // Una partida guardada con otra lista de palabras ya no cuadra: se descarta.
-  if (s && s.huella !== motor.HUELLA) s = null;
+  if (s && s.partida && s.huella !== motor.HUELLA) s = null;
   try { if (!entrarPorEnlace()) pintar(); } catch { salir(); }
 }
 
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !s) return;
+  sala?.despertar();
+  latir();
+  if (s.movil === 'sala' || s.fase === 'debate') sujetarPantalla();
+});
 addEventListener('hashchange', entrarPorEnlace);
 arrancar();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});

@@ -130,6 +130,18 @@ h1:focus { outline: none; }
 .instruccion { text-align: center; min-height: 3em; color: var(--suave); }
 .instruccion b { color: #fff; }
 
+/* ---- sala */
+.unirse { margin-top: 1.25rem; }
+.entrada { display: flex; align-items: center; gap: 1rem; margin: .5rem 0 1rem; }
+.entrada .qr { flex: none; width: 8.5rem; min-width: 0; margin: 0; padding: .625rem; border-radius: .75rem; }
+.entrada > div:last-child { min-width: 0; }
+.codigo { font: min(11.5vw, 3.25rem)/1.05 var(--rotulo); letter-spacing: .01em; }
+.entrada .codigo { font-size: min(11vw, 3.25rem); width: min-content; }
+input.codigo { width: 100%; padding: .75rem; border: 2px solid var(--raya); border-radius: .75rem; background: var(--hondo); text-align: center; }
+input.codigo::placeholder { color: #4f9482; }
+.carta small { display: block; font-size: .75rem; font-weight: 500; }
+.sospechosos .carta.vista { background: var(--naipe); opacity: 1; box-shadow: inset 0 0 0 .1875rem var(--oro); }
+
 /* ---- pantallas centradas */
 .centro { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 1rem; padding: 1.5rem 0; }
 .centro h1, .titulo { font-size: clamp(2rem, 10vw, 3rem); overflow-wrap: anywhere; }

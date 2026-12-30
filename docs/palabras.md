@@ -55,4 +55,4 @@ El mensaje de error dice qué línea falla. Para verlo, abre la pestaña **Actio
 
 ## Cuidado con los enlaces
 
-Cambiar cualquier palabra invalida los enlaces ya mandados. No lo hagas durante una partida con varios móviles.
+Cambiar cualquier palabra invalida los enlaces ya mandados y obliga a recargar todos los móviles de una sala. No lo hagas durante una partida.

@@ -19,10 +19,18 @@ flowchart LR
   end
   P --> M1[Móvil que lleva la partida]
   P --> M2[Móvil invitado]
-  M1 -.->|enlace o QR| M2
+  M1 <-->|mensajes cifrados| S[Servidores MQTT públicos]
+  S <--> M2
+  M1 -.->|enlace sin conexión| M2
 ```
 
-La línea discontinua es el único contacto entre móviles: un enlace, que se manda por WhatsApp o se escanea.
+Hay tres formas de jugar, y las tres usan el mismo reparto:
+
+| Forma | Contacto entre móviles | Necesita conexión |
+|---|---|---|
+| Un móvil para todos | Ninguno | Solo para abrir la web |
+| Sala con código | Mensajes en directo por servidores MQTT públicos | Sí |
+| Enlace sin conexión | El propio enlace, por WhatsApp o QR | Solo para abrirlo |
 
 ## Piezas
 
@@ -30,7 +38,8 @@ La línea discontinua es el único contacto entre móviles: un enlace, que se ma
 |---|---|---|
 | `palabras.js` | Datos: categorías, palabras, pistas y modos | Nada |
 | `motor.js` | Reglas, sin tocar la pantalla. Funciones puras, probadas con tests | `palabras.js` |
-| `app.js` | Pantallas, gestos y guardado en el navegador | `motor.js`, `palabras.js`, `vendor/qrcode.js` |
+| `app.js` | Pantallas, gestos y guardado en el navegador | `motor.js`, `palabras.js`, `red.js`, `vendor/qrcode.js` |
+| `red.js` | Salas: conexión, cifrado y repetidos. No sabe nada del juego | Nada |
 | `sw.js` | Guarda la web para usarla sin conexión | Nada |
 
 ## Cómo reciben todos la misma palabra sin servidor
@@ -65,7 +74,54 @@ sequenceDiagram
   Note over A,B: Los dos pulsan para pasar a la ronda 2
 ```
 
-### El enlace
+Este diagrama es el del enlace sin conexión. En una sala, el anfitrión difunde la partida en cada ronda y el resto del cálculo es igual.
+
+### Salas en directo
+
+El móvil del anfitrión manda: guarda la partida y difunde su estado completo con cada cambio y cada 4 segundos. Los demás solo hacen peticiones.
+
+```mermaid
+sequenceDiagram
+  participant A as Anfitrión
+  participant S as Servidores MQTT
+  participant B as Invitado
+  A->>S: estado (fase, jugadores, fichas vistas)
+  B->>S: hola
+  S->>B: estado
+  B->>S: entrar (nombre)
+  S->>A: entrar
+  A->>S: estado con el nuevo jugador
+  Note over A: Empezar
+  A->>S: estado con la partida
+  S->>B: estado
+  Note over B: Levanta su ficha
+  B->>S: vista
+  S->>A: vista
+  Note over A: Con todas vistas se activa el debate
+```
+
+| Mensaje | Quién lo manda | Para qué |
+|---|---|---|
+| `estado` | Anfitrión | Foto completa de la sala, numerada |
+| `no` | Anfitrión | Rechaza un nombre repetido o una sala llena |
+| `fin` | Anfitrión | Cierra la sala |
+| `hola` | Invitado | Pide el estado al llegar |
+| `entrar` | Invitado | Pide sitio con un nombre |
+| `vista` | Invitado | Avisa de que ha levantado su ficha de esa ronda |
+| `salir` | Invitado | Deja su sitio |
+
+Reglas que lo hacen resistente a una mala red:
+
+- **Cualquier mensaje se puede perder.** El estado va siempre entero y los invitados repiten su petición hasta verla reflejada.
+- **Puede llegar repetido o desordenado,** porque viaja por varios servidores. Se descartan los ya vistos y los estados con un número anterior.
+- **Se puede cerrar la pestaña.** Los dos lados guardan la sesión y vuelven con el mismo identificador.
+- **A mitad de ronda no se borra a nadie.** Si alguien sale, su ficha pasa al móvil del anfitrión, para que la ronda no se quede bloqueada.
+
+En las salas se crea una partida nueva en cada ronda, así que entre rondas puede entrar y salir gente.
+
+Los mensajes van cifrados con AES-GCM y una clave derivada del código de la sala. Evita que se lean de pasada en un servidor público, pero un código de 6 cifras se puede adivinar probando: no es una protección seria.
+
+### El enlace sin conexión
 
 Lo que va detrás de `#` es un JSON en base64 apto para URL: huella, semilla, impostores, dificultad, si se conocen, categorías (como máscara de bits en base 36) y nombres. El navegador no envía esa parte al servidor, así que los nombres no llegan a GitHub.
 
@@ -83,10 +139,14 @@ Las palabras de las categorías elegidas se barajan y se quitan las repetidas, d
 stateDiagram-v2
   [*] --> ajustes
   ajustes --> ficha: un móvil
-  ajustes --> compartir: varios móviles
+  ajustes --> sala: cada uno el suyo
+  sala --> ficha: hay 3 o más
+  sala --> compartir: enlace sin conexión
   compartir --> quien
   quien --> ficha
-  ficha --> debate: todos la han visto
+  ficha --> debate: un móvil, todas vistas
+  ficha --> esperar: varios móviles
+  esperar --> debate: todas vistas
   debate --> votar
   votar --> debate: empate
   votar --> veredicto: acusar
@@ -97,9 +157,10 @@ stateDiagram-v2
   intento --> resultado
   resultado --> ficha: siguiente ronda
   resultado --> ajustes
+  resultado --> sala
 ```
 
-Los móviles invitados solo pasan por `quien` y `ficha`.
+Los invitados de una sala están en `codigo` y luego en `invitado`, que cambia según el estado que llega del anfitrión. Con el enlace sin conexión solo pasan por `quien` y `ficha`.
 
 ## Que no se vea lo que no se debe
 
@@ -118,6 +179,7 @@ Todo en `localStorage`, con el prefijo `impostor.`:
 | `sesion` | Partida en curso. Permite recargar o volver de WhatsApp sin perder la ronda |
 | `marcador` | Puntos por nombre |
 | `usadas` | Últimas 600 palabras vistas |
+| `id` | Identificador al azar de este móvil en las salas |
 
 Si el navegador no deja guardar, se juega igual, pero se pierde al recargar.
 

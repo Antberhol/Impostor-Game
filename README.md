@@ -9,11 +9,12 @@ Juego de fiesta para 3 a 20 personas. Todos ven la misma palabra menos el impost
   <img src="docs/img/ficha-tapada.png" width="19%" alt="Ficha tapada de Marta">
   <img src="docs/img/ficha-levantada.png" width="19%" alt="Ficha levantada con la palabra secreta">
   <img src="docs/img/votacion.png" width="19%" alt="Votación: elegir a quién se acusa">
-  <img src="docs/img/enlace.png" width="19%" alt="Código QR para que entren los demás">
+  <img src="docs/img/sala.png" width="19%" alt="Sala con su código, su QR y los jugadores">
 </p>
 
 - 82 categorías y 2.090 palabras distintas, cada una con su pista escrita a mano
-- Un solo móvil que se va pasando, o cada uno con el suyo
+- Un solo móvil que se va pasando, o salas con código para que cada uno use el suyo
+- El debate no empieza hasta que todos han levantado su ficha
 - De 1 a 9 impostores, según cuántos seáis
 - Cuatro dificultades y cuatro modos de palabras, incluido uno picante
 - Sigue funcionando sin cobertura después de abrirlo una vez
@@ -29,12 +30,17 @@ Juego de fiesta para 3 a 20 personas. Todos ven la misma palabra menos el impost
 
 ### Cada uno con su móvil
 
-1. Uno solo prepara la partida con los nombres de todos, elige **Cada uno el suyo** y pulsa **Crear enlace**.
-2. Los demás escanean el QR o abren el enlace, y tocan su nombre.
-3. Ese primer móvil lleva la votación y los puntos. Los demás solo enseñan su ficha.
-4. Al acabar, **todos** pulsan para pasar a la siguiente ronda. Tenéis que estar en el mismo número de ronda, que sale arriba a la izquierda.
+1. El anfitrión elige **Cada uno el suyo** y pulsa **Crear sala**. Sale un código de 6 cifras y un QR.
+2. Los demás abren la página, tocan **Unirse con un código**, lo escriben y ponen su nombre. O escanean el QR.
+3. El anfitrión se añade a mano a sí mismo y a quien no tenga móvil. Esas fichas salen en su pantalla, una detrás de otra, para ir pasándolo.
+4. Al empezar, a cada uno le sale su ficha en su móvil. El anfitrión ve quién falta por levantarla, y **el debate no se puede empezar hasta que están todas vistas**.
+5. El anfitrión lleva la votación. Las rondas, el resultado y los puntos llegan solos a todos los móviles.
 
-Si cambian los jugadores o los ajustes hay que mandar un enlace nuevo.
+Se puede entrar tarde (se juega desde la siguiente ronda), salir, o recargar sin perder el sitio. Si alguien se queda sin batería, el anfitrión toca su nombre y esa persona mira la ficha en su móvil.
+
+#### Si no hay buena conexión
+
+En la sala, **Jugar con un enlace sin conexión** crea un enlace que lleva dentro la partida entera: solo hace falta internet para abrirlo. A cambio, los móviles no se hablan. El anfitrión marca a mano quién ha visto su ficha, y cada uno pasa de ronda por su cuenta. Fijaos en el número de ronda, arriba a la izquierda.
 
 ### Reglas
 
@@ -50,7 +56,7 @@ Puntos: 1 para cada inocente cuando ganan los inocentes, 2 para cada impostor cu
 
 | Opción | Valores | Qué hace |
 |---|---|---|
-| Móvil | Uno para todos, cada uno el suyo | Cómo se reparten las fichas |
+| Móvil | Uno para todos, cada uno el suyo | Se pasa un móvil, o se crea una sala con código |
 | Impostores | De 1 a 9 | El máximo deja siempre más inocentes que impostores: 1 con 3 o 4 personas, 2 con 5 o 6, 3 con 7 u 8, y así |
 | Dificultad | Fácil | El impostor ve la categoría y una pista |
 | | Normal | Solo una pista relacionada |
@@ -75,8 +81,8 @@ Todo viene activado menos el picante. Una palabra que esté en varias categoría
 
 - [ ] Comprobar que la [web está publicada](docs/publicacion.md) y abrirla en un móvil.
 - [ ] Que cada uno la abra una vez con cobertura. Así queda guardada por si luego se satura la red.
-- [ ] Jugar una ronda de prueba con dos móviles.
-- [ ] No cambiar palabras a mitad de la fiesta: los enlaces ya mandados dejarían de valer.
+- [ ] Crear una sala y jugar una ronda de prueba con dos móviles, uno con datos y otro con wifi.
+- [ ] No cambiar palabras a mitad de la fiesta: los móviles tendrían listas distintas y habría que recargarlos todos.
 
 ## Añadir palabras
 
@@ -107,7 +113,8 @@ npm test
 | `web/` | Lo que se publica, tal cual |
 | `web/js/palabras.js` | Categorías, palabras y pistas |
 | `web/js/motor.js` | Reglas: reparto, votación, puntos y enlace |
-| `web/js/app.js` | Pantallas |
+| `web/js/app.js` | Pantallas y salas |
+| `web/js/red.js` | Conexión entre los móviles de una sala |
 | `web/css/estilo.css` | Aspecto |
 | `web/sw.js` | Copia para jugar sin conexión |
 | `tests/` | Tests del motor y de las palabras |
@@ -122,9 +129,10 @@ npm test
 
 ## Límites conocidos
 
-- **Se puede hacer trampa.** El enlace lleva todo lo necesario para calcular el reparto, y nada impide que alguien toque el nombre de otro. Es un juego entre amigos.
-- **Los móviles no se hablan entre sí.** Cada uno pasa de ronda por su cuenta, y los puntos solo están en el móvil que lleva la partida.
-- **Los puntos viven en el navegador.** Si se borran sus datos, se pierden.
+- **Se puede hacer trampa.** Cada móvil calcula el reparto completo, así que alguien con conocimientos podría verlo. Es un juego entre amigos.
+- **Las salas dependen de servidores gratuitos de terceros.** Se usan tres a la vez y basta con que funcione uno, pero nadie garantiza que estén disponibles. Si fallan, quedan el móvil compartido y el enlace sin conexión.
+- **La sala vive en el móvil del anfitrión.** Si cierra la página se para; al volver a abrirla sigue donde estaba.
+- **Los puntos viven en el navegador del anfitrión.** Si se borran sus datos, se pierden.
 
 ## Créditos
 

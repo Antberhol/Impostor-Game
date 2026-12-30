@@ -2,7 +2,7 @@
 
 **Estado:** Aceptada  
 **Fecha:** 2026-12-30  
-**Decide:** el dueño del repositorio, que pidió el juego y dejó los detalles técnicos en manos de Claude Code
+**Decide:** el dueño del repositorio
 
 ## Contexto
 
@@ -58,4 +58,4 @@ Lo único que se pierde con A es la comunicación en directo entre móviles, y [
 
 - Publicar es hacer un push a la rama principal.
 - El código y las palabras quedan a la vista de cualquiera si el repositorio es público.
-- Si algún día hacen falta salas en directo, habrá que revisar esta decisión.
+- Las salas en directo necesitan algo más: ver [ADR-0007](0007-salas-con-codigo.md).

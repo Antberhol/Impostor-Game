@@ -2,7 +2,7 @@
 
 **Estado:** Aceptada  
 **Fecha:** 2026-12-30  
-**Decide:** el dueño del repositorio, que pidió el juego y dejó los detalles técnicos en manos de Claude Code
+**Decide:** el dueño del repositorio
 
 ## Contexto
 
@@ -55,5 +55,5 @@ B se amortiza con más pantallas o más gente trabajando. Separar datos, reglas 
 
 - Los tests corren con Node, sin instalar nada.
 - Hace falta un navegador moderno, de los últimos años.
-- No se pide nada a servidores ajenos mientras se juega.
+- Fuera de las salas ([ADR-0007](0007-salas-con-codigo.md)) no se pide nada a servidores ajenos.
 - Si las pantallas crecen mucho, conviene revisar esto.

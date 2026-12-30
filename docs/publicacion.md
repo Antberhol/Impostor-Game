@@ -19,7 +19,7 @@ Con cada push a la rama principal se pasan los tests y, si van bien, se publica.
 
 1. El último trabajo de **Actions** está en verde, con `probar` y `publicar`.
 2. La web abre en un móvil y deja jugar una ronda.
-3. Con dos móviles, un enlace recién creado muestra la misma palabra a los inocentes.
+3. Con dos móviles, uno entra en la sala del otro con el código y le sale su ficha.
 
 ## Volver atrás
 
@@ -44,5 +44,7 @@ También se puede repetir un despliegue anterior: en **Actions**, abre una ejecu
 | «Branch is not allowed to deploy to github-pages» | El entorno solo admite otra rama | **Settings > Environments > github-pages**, y permitir la rama principal |
 | La web da un 404 | Aún no se ha publicado, o la dirección tiene mal las mayúsculas | Mirar la dirección exacta en **Settings > Pages** |
 | `probar` falla | Alguna palabra mal escrita o un test roto | Abrir el trabajo: el mensaje dice qué falla |
-| «Hay una versión nueva» al abrir un enlace | Los móviles tienen listas de palabras distintas | Recargar los dos y crear un enlace nuevo |
+| «Hay una versión nueva» al entrar en una partida | Los móviles tienen listas de palabras distintas | Recargar los dos y volver a entrar |
+| «La sala no conecta» | La red bloquea los puertos 8081, 8084 y 8884, o han caído los tres servidores | Probar con datos en vez de wifi, o al revés. Si no, enlace sin conexión |
+| «No la encuentro» al poner el código | Código mal escrito, o el anfitrión tiene la página cerrada | Revisar el código y dejar abierta la página del anfitrión |
 | Un móvil sigue con la versión vieja | Tenía mala conexión y usó la copia guardada | Recargar con buena cobertura |

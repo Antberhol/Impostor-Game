@@ -2,7 +2,7 @@
 
 **Estado:** Aceptada  
 **Fecha:** 2026-12-30  
-**Decide:** el dueño del repositorio, que pidió el juego y dejó los detalles técnicos en manos de Claude Code
+**Decide:** el dueño del repositorio
 
 ## Contexto
 
