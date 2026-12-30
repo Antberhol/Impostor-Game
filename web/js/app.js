@@ -87,7 +87,7 @@ function pintar() {
   document.getElementById('aviso').classList.remove('ver');
   if (!s) { reparto = null; app.replaceChildren(...pantallaAjustes()); scrollTo(0, 0); return; }
   reparto = motor.repartir(s.partida, s.ronda);
-  app.replaceChildren(...PANTALLAS[s.fase]().filter(Boolean));
+  app.replaceChildren(...PANTALLAS[s.fase]().flat().filter(Boolean));
   scrollTo(0, 0);
   const titulo = app.querySelector('h1');
   if (titulo) { titulo.tabIndex = -1; titulo.focus({ preventScroll: true }); }
@@ -260,6 +260,12 @@ function barra(...derecha) {
     } }, 'Salir'));
 }
 
+// El botón principal va fijo abajo, a mano del pulgar; lo secundario, encima.
+const pie = (principal, ...otros) => {
+  const resto = otros.flat().filter(Boolean);
+  return [resto.length > 0 && h('div.pie', {}, resto), h('div.fijo', {}, principal)];
+};
+
 const boton = (texto, alPulsar, clase = 'button.boton') => h(clase, { type: 'button', onclick: alPulsar }, texto);
 
 // El naipe tapado. Se levanta arrastrando hacia arriba (o con la barra
@@ -356,7 +362,7 @@ const PANTALLAS = {
       h('h1.titulo', {}, 'Que entren todos'),
       h('p', {}, 'Que escaneen el código o abran el enlace, y que cada uno elija su nombre.'),
       dibujo,
-      h('div.pie', {}, boton('Mandar enlace', mandar, 'button.boton.dos'), boton('Ya están, seguir', () => ir({ fase: s.yo === null ? 'quien' : 'ficha' })),
+      pie([boton('Mandar enlace', mandar), boton('Ya están', () => ir({ fase: s.yo === null ? 'quien' : 'ficha' }), 'button.boton.dos')],
         navigator.share && boton('Copiar enlace', copiar, 'button.enlace')),
     ];
   },
@@ -400,7 +406,7 @@ const PANTALLAS = {
         alVer: () => { s.vista = true; escribir('sesion', s); apuntarUsada(); siguiente.disabled = false; explicar(); },
       })),
       instruccion,
-      h('div.pie', {}, siguiente,
+      pie(siguiente,
         propio && !s.lleva && h('div', {},
           s.ronda > 1 && boton(`Volver a la ronda ${s.ronda - 1}`, () => abrirRonda(s.ronda - 1), 'button.enlace'),
           boton(`No soy ${nombres[jugador]}`, () => ir({ fase: 'quien', yo: null }), 'button.enlace'),
@@ -429,7 +435,7 @@ const PANTALLAS = {
         h('p', {}, 'Una pista cada uno, siguiendo hacia la izquierda. Sin repetir y sin decir la palabra.'),
         s.fin && crono,
         s.eliminados.length > 0 && h('p', {}, `Seguís ${lista(vivos)}.`)),
-      h('div.pie', {}, boton('Señalar a un sospechoso', () => ir({ fase: 'votar', elegido: null })),
+      pie(boton('Señalar a un sospechoso', () => ir({ fase: 'votar', elegido: null })),
         s.eliminados.length === 0 && boton('Repartir otra palabra', () => { if (confirm('¿Dejar esta ronda sin puntos y repartir otra palabra?')) siguienteRonda(); }, 'button.enlace')),
     ];
   },
@@ -452,7 +458,7 @@ const PANTALLAS = {
       h('h1.titulo', {}, '¿Quién miente?'),
       h('p', {}, `Contad tres y señalad todos a la vez. Tocad al más votado. ${quedan === 1 ? 'Queda 1 impostor.' : `Quedan ${quedan} impostores.`}`),
       h('ul.mesa.sospechosos', {}, cartas.map((c) => h('li', {}, c))),
-      h('div.pie', {}, acusar,
+      pie(acusar,
         boton('Hay empate, otra vuelta de pistas', () => ir({ fase: 'debate', fin: ajustes.minutos ? Date.now() + ajustes.minutos * 60000 : null }), 'button.boton.dos'),
         boton('Nos rendimos', () => { if (confirm('¿Os rendís? Ganan los impostores.')) terminar('impostores'); }, 'button.enlace')),
     ];
@@ -490,7 +496,7 @@ const PANTALLAS = {
         alVer: () => { s.descubierta = true; escribir('sesion', s); vibrar(culpable ? [80, 60, 200] : 40); contar(); },
       })),
       texto,
-      h('div.pie', {}, seguir),
+      pie(seguir),
     ];
   },
 
@@ -502,13 +508,13 @@ const PANTALLAS = {
         barra(),
         h('div.centro', {}, h('h1', {}, 'Último intento'),
           h('p', {}, `${lista(quienes)}, ${varios ? 'decid' : 'di'} en voz alta qué palabra ${varios ? 'creéis' : 'crees'} que era. Si ${varios ? 'acertáis, robáis' : 'aciertas, robas'} la ronda.`)),
-        h('div.pie', {}, boton('Ya está dicha, ver la palabra', () => ir({ descubierta: true }))),
+        pie(boton('Ya está dicha, ver la palabra', () => ir({ descubierta: true }))),
       ];
     }
     return [
       barra(),
       h('div.centro', {}, h('h1', {}, '¿La ha clavado?'), solucion()),
-      h('div.pie', {}, boton('Ha fallado', () => terminar('inocentes')), boton('La ha acertado', () => terminar('impostores'), 'button.boton.dos')),
+      pie([boton('Ha fallado', () => terminar('inocentes')), boton('La ha acertado', () => terminar('impostores'))]),
     ];
   },
 
@@ -522,9 +528,8 @@ const PANTALLAS = {
       h('div', { style: 'margin:1rem 0 1.5rem' }, solucion()),
       h('h2', {}, 'Puntos'),
       h('ol.marcador', { style: 'margin-top:.5rem' }, puntos.map(([n, p]) => h('li', {}, n, h('b', {}, String(p))))),
-      h('div.pie', {},
+      pie(boton('Siguiente ronda', siguienteRonda),
         s.movil === 'varios' && h('p', {}, `Decid a todos que pasen a la ronda ${s.ronda + 1}.`),
-        boton('Siguiente ronda', siguienteRonda),
         boton('Cambiar jugadores o ajustes', salir, 'button.boton.dos'),
         boton('Poner los puntos a cero', () => { if (confirm('¿Borrar los puntos de todos?')) { marcador = {}; escribir('marcador', marcador); pintar(); } }, 'button.enlace')),
     ];

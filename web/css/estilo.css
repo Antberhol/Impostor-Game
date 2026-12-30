@@ -28,7 +28,7 @@ h1, h2 { font-family: var(--rotulo); font-weight: 400; line-height: 1.08; text-w
 h1:focus { outline: none; }
 
 #app { max-width: 32rem; min-height: 100dvh; margin: 0 auto; display: flex; flex-direction: column;
-  padding: max(1rem, env(safe-area-inset-top)) 1.125rem max(1.25rem, env(safe-area-inset-bottom)); }
+  padding: max(1rem, env(safe-area-inset-top)) 1.125rem 0; }
 
 /* ---- botones */
 .boton { display: block; width: 100%; min-height: 3.5rem; padding: .75rem 1.25rem; border-radius: .75rem;
@@ -39,12 +39,14 @@ h1:focus { outline: none; }
 .boton.dos { background: var(--hondo); color: #fff; box-shadow: none; }
 .boton.dos:active { transform: none; background: #06362c; }
 .enlace { padding: .75rem .5rem; min-height: 2.75rem; color: var(--suave); text-decoration: underline; text-underline-offset: .2em; }
-.pie { margin-top: auto; padding-top: 1.25rem; display: grid; gap: .75rem; justify-items: center; }
+.pie { margin-top: auto; padding: 1.25rem 0 .25rem; display: grid; gap: .5rem; justify-items: center; text-align: center; }
+.fijo { position: sticky; bottom: 0; z-index: 5; margin: 0 -1.125rem; padding: .75rem 1.125rem max(1.125rem, env(safe-area-inset-bottom)); background: var(--tapete); display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .75rem; }
+:not(.pie) + .fijo { margin-top: auto; }
 
 /* ---- barra superior durante la partida */
 .barra { display: flex; justify-content: space-between; align-items: center; min-height: 2.75rem; gap: .5rem; }
 .barra strong { font-weight: 700; }
-.barra .enlace { padding-inline: 0; }
+.barra .enlace { padding-inline: 0; min-width: 2.75rem; text-align: right; }
 
 /* ---- ajustes */
 .portada { position: relative; padding-top: 1rem; }
@@ -105,7 +107,7 @@ h1:focus { outline: none; }
 
 .reglas summary { cursor: pointer; font-weight: 700; padding: .75rem 0; }
 .reglas ol { padding-left: 1.25rem; display: grid; gap: .625rem; color: var(--suave); }
-.empezar { position: sticky; bottom: 0; margin: 2rem -1.125rem -1.25rem; padding: .875rem 1.125rem max(1.125rem, env(safe-area-inset-bottom)); background: var(--tapete); border-top: 1px solid var(--raya); z-index: 5; }
+.empezar { position: sticky; bottom: 0; margin: 2rem -1.125rem 0; padding: .875rem 1.125rem max(1.125rem, env(safe-area-inset-bottom)); background: var(--tapete); border-top: 1px solid var(--raya); z-index: 5; }
 .empezar p { text-align: center; margin-bottom: .625rem; }
 
 /* ---- la ficha: el naipe tapado que se levanta */
@@ -137,7 +139,7 @@ h1:focus { outline: none; }
 .sospechosos .carta { cursor: pointer; transition: transform .15s; }
 .sospechosos .carta[aria-pressed=true] { transform: translateY(-.5rem) rotate(-3deg); outline: .25rem solid var(--oro); }
 .sospechosos .carta:disabled { opacity: .35; cursor: default; }
-.qr { background: #fff; border-radius: 1rem; padding: 1rem; width: min(100%, 17rem); margin: 1rem auto; }
+.qr { background: #fff; border-radius: 1rem; padding: 1rem; width: min(100%, 17rem, 38dvh); min-width: 11rem; margin: 1rem auto; }
 .qr svg { display: block; width: 100%; height: auto; }
 
 .solucion { background: var(--naipe); color: var(--tinta); border-radius: 1.25rem; padding: 1.25rem; text-align: center; container-type: inline-size; }
@@ -149,5 +151,12 @@ h1:focus { outline: none; }
 #aviso { position: fixed; left: 50%; bottom: 7.5rem; translate: -50%; width: max-content; max-width: calc(100vw - 2rem); padding: .75rem 1.125rem; border-radius: .75rem;
   background: var(--tinta); color: #fff; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 20; }
 #aviso.ver { opacity: 1; }
+
+@media (orientation: landscape) and (max-height: 30rem) {
+  .ficha { width: 11.5rem; }
+  .tirador { font-size: .8125rem; padding: .375rem .625rem; }
+  .reparto, .centro { padding: .25rem 0; }
+  .instruccion { min-height: 0; }
+}
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

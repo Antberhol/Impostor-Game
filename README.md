@@ -5,10 +5,11 @@ Juego de fiesta para 3 a 20 personas. Todos ven la misma palabra menos el impost
 **Jugar: <https://antberhol.github.io/Impostor-Game/>** (funciona en cuanto se [publique la web](docs/publicacion.md))
 
 <p>
-  <img src="docs/img/ajustes.png" width="24%" alt="Pantalla de ajustes con los jugadores como cartas">
-  <img src="docs/img/ficha-tapada.png" width="24%" alt="Ficha tapada de Marta">
-  <img src="docs/img/ficha-levantada.png" width="24%" alt="Ficha levantada con la palabra secreta">
-  <img src="docs/img/votacion.png" width="24%" alt="Votación: elegir a quién se acusa">
+  <img src="docs/img/ajustes.png" width="19%" alt="Pantalla de ajustes con los jugadores como cartas">
+  <img src="docs/img/ficha-tapada.png" width="19%" alt="Ficha tapada de Marta">
+  <img src="docs/img/ficha-levantada.png" width="19%" alt="Ficha levantada con la palabra secreta">
+  <img src="docs/img/votacion.png" width="19%" alt="Votación: elegir a quién se acusa">
+  <img src="docs/img/enlace.png" width="19%" alt="Código QR para que entren los demás">
 </p>
 
 - 82 categorías y 2.090 palabras distintas, cada una con su pista escrita a mano
