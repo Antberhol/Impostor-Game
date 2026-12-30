@@ -23,7 +23,9 @@ Juego de fiesta para 3 a 20 personas. Todos ven la misma palabra menos el impost
 
 ### Con un solo móvil
 
-1. Escribe los nombres (valen varios de golpe separados por comas).
+Toda la partida se lleva desde un móvil, que va pasando de mano en mano. Es la opción que viene elegida, y no necesita conexión.
+
+1. Elige **Con un solo móvil** y escribe los nombres (valen varios de golpe separados por comas).
 2. Elige impostores, dificultad y categorías, y pulsa **Repartir fichas**.
 3. Cada uno arrastra su ficha hacia arriba para verla. Al soltarla se tapa sola. Después pasa el móvil.
 4. Decid una pista cada uno, debatid y pulsad **Señalar a un sospechoso**.
@@ -34,7 +36,8 @@ Juego de fiesta para 3 a 20 personas. Todos ven la misma palabra menos el impost
 2. Los demás abren la página, tocan **Unirse con un código**, lo escriben y ponen su nombre. O escanean el QR.
 3. El anfitrión se añade a mano a sí mismo y a quien no tenga móvil. Esas fichas salen en su pantalla, una detrás de otra, para ir pasándolo.
 4. Al empezar, a cada uno le sale su ficha en su móvil. El anfitrión ve quién falta por levantarla, y **el debate no se puede empezar hasta que están todas vistas**.
-5. El anfitrión lleva la votación. Las rondas, el resultado y los puntos llegan solos a todos los móviles.
+5. Si a alguien se le olvida su palabra, vuelve a levantar su ficha en su móvil cuantas veces quiera durante la ronda. El anfitrión, y quien use su móvil, con **Repasar mi ficha**.
+6. El anfitrión lleva la votación. Las rondas, el resultado y los puntos llegan solos a todos los móviles.
 
 Se puede entrar tarde (se juega desde la siguiente ronda), salir, o recargar sin perder el sitio. Si alguien se queda sin batería, el anfitrión toca su nombre y esa persona mira la ficha en su móvil.
 
@@ -56,7 +59,7 @@ Puntos: 1 para cada inocente cuando ganan los inocentes, 2 para cada impostor cu
 
 | Opción | Valores | Qué hace |
 |---|---|---|
-| Móvil | Uno para todos, cada uno el suyo | Se pasa un móvil, o se crea una sala con código |
+| Cómo vais a jugar | Con un solo móvil, cada uno el suyo | Se pasa un móvil, o se crea una sala con código |
 | Impostores | De 1 a 9 | El máximo deja siempre más inocentes que impostores: 1 con 3 o 4 personas, 2 con 5 o 6, 3 con 7 u 8, y así |
 | Dificultad | Fácil | El impostor ve la categoría y una pista |
 | | Normal | Solo una pista relacionada |

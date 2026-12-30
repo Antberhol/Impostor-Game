@@ -72,6 +72,7 @@ let marcador = leer('marcador', {});
 let s = leer('sesion', null); // partida en curso; null = pantalla de ajustes
 let reparto = null;
 let latido = null;
+let repaso = null; // mirando otra vez una ficha en el móvil del anfitrión: 'elegir' o el jugador
 let alCambiar = null; // la pantalla actual la define para actualizarse sin repintarse entera
 
 // Identifica a este móvil en las salas, para poder volver a entrar.
@@ -82,6 +83,7 @@ const guardarAjustes = () => escribir('ajustes', ajustes);
 const elegidas = () => CATEGORIAS.map((_, k) => k).filter((k) => !ajustes.apagadas.includes(CATEGORIAS[k].nombre));
 
 function ir(cambios) {
+  repaso = null;
   Object.assign(s, cambios, { huella: motor.HUELLA });
   escribir('sesion', s);
   pintar();
@@ -91,6 +93,7 @@ function ir(cambios) {
 function salir() {
   if (s?.movil === 'sala') sala?.enviar(s.lleva ? { t: 'fin' } : { t: 'salir', id: miId });
   s = null;
+  repaso = null;
   escribir('sesion', null);
   if (location.hash) history.replaceState(null, '', location.pathname);
   pintar();
@@ -128,7 +131,7 @@ function pintar() {
   document.getElementById('aviso').classList.remove('ver');
   atenderSala();
   reparto = s?.partida ? motor.repartir(s.partida, s.movil === 'sala' ? 1 : s.ronda) : null;
-  app.replaceChildren(...(s ? PANTALLAS[s.fase]() : pantallaAjustes()).flat().filter(Boolean));
+  app.replaceChildren(...(s ? (repaso === null ? PANTALLAS[s.fase]() : pantallaRepaso()) : pantallaAjustes()).flat().filter(Boolean));
   if (s?.movil === 'sala') sujetarPantalla();
   scrollTo(0, 0);
   const titulo = s && app.querySelector('h1');
@@ -155,7 +158,7 @@ function opciones(etiqueta, valores, actual, alElegir) {
       grupo.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget)));
       alElegir(valor);
     },
-  }, texto)));
+  }, ...[texto].flat())));
   return grupo;
 }
 
@@ -171,7 +174,6 @@ function pantallaAjustes(enSala = false) {
   const mas = h('button', { type: 'button', 'aria-label': 'Un impostor más', onclick: () => cambiarImpostores(1) }, '+');
   const filaConocen = h('label.fila', {}, h('span', {}, 'Los impostores se conocen', h('small', {}, 'Cada uno ve en su ficha quién es su compinche.')),
     palanca('Los impostores se conocen', ajustes.seConocen, (v) => { ajustes.seConocen = v; guardarAjustes(); }));
-  const notaMovil = h('p.nota');
   const notaDificultad = h('p.nota');
   const resumen = h('p');
   const empezar = h('button.boton', { type: 'button', onclick: comenzar });
@@ -218,9 +220,6 @@ function pantallaAjustes(enSala = false) {
     mas.disabled = ajustes.impostores >= tope;
     filaConocen.hidden = ajustes.impostores < 2;
     filaConocen.style.display = ajustes.impostores < 2 ? 'none' : '';
-    notaMovil.textContent = ajustes.movil === 'uno'
-      ? 'El móvil va pasando de mano en mano para que cada uno vea su ficha.'
-      : 'Se crea una sala con un código. Quien entre ve la ficha en su móvil; a quien no tenga, le pasas el tuyo.';
     notaDificultad.textContent = motor.DIFICULTADES[ajustes.dificultad].explica;
     const palabras = motor.contarPalabras(elegidas());
     resumen.textContent = palabras ? `${elegidas().length} categorías, ${palabras.toLocaleString('es-ES')} palabras` : 'Elige al menos una categoría';
@@ -266,8 +265,11 @@ function pantallaAjustes(enSala = false) {
     h('header', {}, h('div.portada', {}, h('h1', {}, 'El impostor'), h('img', { src: './iconos/icono.svg', alt: '' })),
       h('p.lema', {}, 'Todos veis la misma palabra menos uno. Descubridlo antes de que la adivine.')),
     !enSala && boton('Unirse con un código', () => { s = { movil: 'sala', lleva: false }; ir({ fase: 'codigo' }); }, 'button.boton.dos.unirse'),
-    !enSala && h('section.bloque', {}, h('h2', {}, '¿Con qué móvil?'),
-      opciones('Con qué móvil', [['uno', 'Uno para todos'], ['sala', 'Cada uno el suyo']], ajustes.movil, (v) => { ajustes.movil = v; refrescar(); }), notaMovil),
+    !enSala && h('section.bloque.formas', {}, h('h2', {}, '¿Cómo vais a jugar?'),
+      opciones('Cómo vais a jugar', [
+        ['uno', [h('b', {}, 'Con un solo móvil'), h('small', {}, 'Todo se lleva desde este. Lo vas pasando y cada uno mira su ficha.')]],
+        ['sala', [h('b', {}, 'Cada uno el suyo'), h('small', {}, 'Creas una sala con un código. Entran con su móvil y ven ahí su ficha.')]],
+      ], ajustes.movil, (v) => { ajustes.movil = v; refrescar(); })),
     !enSala && h('section.bloque', {}, h('h2', {}, '¿Quién juega?'), alta, notaJugadores, mesa),
     h('section.bloque', {}, h('h2', {}, 'Dificultad'),
       opciones('Dificultad', motor.DIFICULTADES.map((d, k) => [k, d.nombre]), ajustes.dificultad, (v) => { ajustes.dificultad = v; refrescar(); }), notaDificultad),
@@ -615,7 +617,7 @@ const PANTALLAS = {
       }));
     };
     alCambiar();
-    return [barra(), titulo, texto, mesa, pie(debatir)];
+    return [barra(), titulo, texto, mesa, pie(debatir, botonRepaso())];
   },
 
   // ---- sala: invitados
@@ -696,15 +698,18 @@ const PANTALLAS = {
     };
     alCambiar();
     latido = setInterval(alCambiar, 1000);
+    const recuerda = h('p.nota', { style: 'text-align:center;margin:0 0 1rem' }, '¿Se te ha olvidado? Levántala otra vez cuando quieras.');
+    recuerda.hidden = s.mia !== s.partida.semilla;
     return [
       barra(),
       h('div.reparto', {}, naipe({
         nombre: nombres[s.yo],
         sinVer: s.mia !== s.partida.semilla,
         contenido: () => contenidoFicha(s.yo),
-        alVer: () => { s.mia = s.partida.semilla; escribir('sesion', s); avisarVista(); alCambiar?.(); },
+        alVer: () => { s.mia = s.partida.semilla; escribir('sesion', s); avisarVista(); recuerda.hidden = false; alCambiar?.(); },
       })),
       texto,
+      recuerda,
     ];
   },
 
@@ -795,7 +800,7 @@ const PANTALLAS = {
         h('p', {}, 'Una pista cada uno, siguiendo hacia la izquierda. Sin repetir y sin decir la palabra.'),
         s.fin && crono,
         s.eliminados.length > 0 && h('p', {}, `Seguís ${lista(vivos)}.`)),
-      pie(boton('Señalar a un sospechoso', () => ir({ fase: 'votar', elegido: null })),
+      pie(boton('Señalar a un sospechoso', () => ir({ fase: 'votar', elegido: null })), botonRepaso('button.boton.dos'),
         s.eliminados.length === 0 && boton('Repartir otra palabra', () => { if (confirm('¿Dejar esta ronda sin puntos y repartir otra palabra?')) siguienteRonda(); }, 'button.enlace')),
     ];
   },
@@ -820,6 +825,7 @@ const PANTALLAS = {
       h('ul.mesa.sospechosos', {}, cartas.map((c) => h('li', {}, c))),
       pie(acusar,
         boton('Hay empate, otra vuelta de pistas', () => ir({ fase: 'debate', fin: finDebate() }), 'button.boton.dos'),
+        botonRepaso(),
         boton('Nos rendimos', () => { if (confirm('¿Os rendís? Ganan los impostores.')) terminar('impostores'); }, 'button.enlace')),
     ];
   },
@@ -901,6 +907,29 @@ function cuerpoResultado(ganador, puntos) {
     h('h2', {}, 'Puntos'),
     h('ol.marcador', { style: 'margin-top:.5rem' }, orden.map(([n, p]) => h('li', {}, n, h('b', {}, String(p))))),
   ];
+}
+
+// El anfitrión también puede volver a mirar su ficha. No cambia la fase: la
+// partida sigue igual para los demás y al volver se está donde se estaba.
+function repasar(que) { repaso = que; pintar(); }
+
+function botonRepaso(clase = 'button.enlace') {
+  if (s.movil === 'uno') return null;
+  const mios = aqui();
+  if (!mios.length) return null;
+  return boton(mios.length > 1 ? 'Repasar una ficha' : 'Repasar mi ficha', () => repasar(mios.length > 1 ? 'elegir' : mios[0]), clase);
+}
+
+function pantallaRepaso() {
+  const { nombres } = s.partida;
+  const volver = pie(boton('Volver a la partida', () => repasar(null)));
+  if (repaso === 'elegir') {
+    return [barra(), h('h1.titulo', {}, '¿Quién quiere repasar?'), h('p', {}, 'Toca tu nombre y mira solo tu ficha.'),
+      h('ul.mesa.sospechosos', {}, aqui().map((k) => h('li', {}, h('button.carta', { type: 'button', onclick: () => repasar(k) }, h('span', {}, nombres[k]))))), volver];
+  }
+  return [barra(),
+    h('div.reparto', {}, naipe({ nombre: nombres[repaso], contenido: () => contenidoFicha(repaso), alVer() {}, sinVer: false })),
+    h('p.instruccion', {}, 'Levántala sin que nadie la vea; al soltarla se tapa.'), volver];
 }
 
 function solucion() {

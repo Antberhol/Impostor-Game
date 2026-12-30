@@ -75,6 +75,12 @@ h1:focus { outline: none; }
 .opciones button { min-height: 3rem; padding: .375rem .25rem; border-radius: .5625rem; font-weight: 650; line-height: 1.15; }
 .opciones button[aria-pressed=true] { background: var(--naipe); color: var(--tinta); }
 
+.formas .opciones { grid-auto-flow: row; }
+.formas .opciones button { padding: .75rem 1rem; text-align: left; color: var(--suave); }
+.formas .opciones button[aria-pressed=true] { color: var(--tinta); }
+.formas b { display: block; font-size: 1.125rem; }
+.formas small { display: block; margin-top: .125rem; font-size: 1rem; font-weight: 400; line-height: 1.35; }
+
 .fila { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 4rem; padding: .625rem 0; }
 .fila + .fila { border-top: 1px solid var(--raya); }
 .fila small { display: block; color: var(--suave); font-size: .9375rem; line-height: 1.35; }
