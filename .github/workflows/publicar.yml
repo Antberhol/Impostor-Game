@@ -18,6 +18,16 @@ jobs:
           node-version: 22
       - run: npm test
 
+  # Informa de qué servidores de salas responden. No impide publicar: basta con uno.
+  servidores:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tests/comprobar-servidores.js
+
   publicar:
     # Solo se publica la rama principal, y solo si los tests pasan.
     needs: probar

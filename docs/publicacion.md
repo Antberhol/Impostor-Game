@@ -21,6 +21,14 @@ Con cada push a la rama principal se pasan los tests y, si van bien, se publica.
 2. La web abre en un móvil y deja jugar una ronda.
 3. Con dos móviles, uno entra en la sala del otro con el código y le sale su ficha.
 
+## Comprobar los servidores de las salas
+
+El trabajo `servidores` de **Actions** manda un mensaje de verdad por cada servidor y avisa de cuáles responden. Está en rojo solo si no responde ninguno. Para repetirlo antes de una fiesta: **Actions > Probar y publicar > Run workflow**. En un ordenador se puede lanzar con:
+
+```bash
+node tests/comprobar-servidores.js
+```
+
 ## Volver atrás
 
 Desde un clon del repositorio, con la rama principal al día, deshaz el último cambio:

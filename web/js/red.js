@@ -95,7 +95,7 @@ function conexion(url, tema, alMensaje, alCambiar) {
 }
 
 // ------------------------------------------------------------------ sala
-export function abrirSala(codigo, { alRecibir, alCambiar }) {
+export function abrirSala(codigo, { alRecibir, alCambiar, servidores = SERVIDORES }) {
   let conexiones = [], clave, cerrada = false;
   const vistos = new Set();
 
@@ -103,7 +103,7 @@ export function abrirSala(codigo, { alRecibir, alCambiar }) {
     clave = await crypto.subtle.importKey('raw', await resumen(`impostor/clave/${codigo}`), 'AES-GCM', false, ['encrypt', 'decrypt']);
     const tema = `impostor-fiesta/${[...await resumen(`impostor/sala/${codigo}`)].slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('')}`;
     if (cerrada) return;
-    conexiones = SERVIDORES.map((url) => conexion(url, tema, recibir, alCambiar));
+    conexiones = servidores.map((url) => conexion(url, tema, recibir, alCambiar));
   })().catch(alCambiar);
 
   async function recibir(b) {
