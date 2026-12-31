@@ -41,9 +41,14 @@ Toda la partida se lleva desde un móvil, que va pasando de mano en mano. Es la 
 
 Se puede entrar tarde (se juega desde la siguiente ronda), salir, o recargar sin perder el sitio. Si alguien se queda sin batería, el anfitrión toca su nombre y esa persona mira la ficha en su móvil.
 
-#### Si no hay buena conexión
+#### Si hay poca cobertura
 
-En la sala, **Jugar con un enlace sin conexión** crea un enlace que lleva dentro la partida entera: solo hace falta internet para abrirlo. A cambio, los móviles no se hablan. El anfitrión marca a mano quién ha visto su ficha, y cada uno pasa de ronda por su cuenta. Fijaos en el número de ronda, arriba a la izquierda.
+- **Antes de la fiesta**, que cada uno abra la página con buena conexión hasta que ponga «Guardado en este móvil: ya se abre sin cobertura».
+- **Si la señal va y viene**, no hay que hacer nada: los móviles se reconectan solos y cada uno conserva su ficha.
+- **Si se va del todo**, al anfitrión le sale **Seguir solo con este móvil**: los demás miran su ficha ahí y la partida continúa. Cuando vuelve la señal, cada móvil recupera su sitio.
+- **Si ya sabéis que no habrá señal**, jugad directamente con un solo móvil: no necesita conexión.
+
+También hay un término medio. En la sala, **Jugar con un enlace sin conexión** crea un enlace que lleva dentro la partida entera: solo hace falta internet para abrirlo. A cambio, los móviles no se hablan. El anfitrión marca a mano quién ha visto su ficha, y cada uno pasa de ronda por su cuenta. Fijaos en el número de ronda, arriba a la izquierda.
 
 ### Reglas
 
@@ -83,7 +88,7 @@ Todo viene activado menos el picante. Una palabra que esté en varias categoría
 ## Antes de la fiesta
 
 - [ ] Comprobar que la [web está publicada](docs/publicacion.md) y abrirla en un móvil.
-- [ ] Que cada uno la abra una vez con cobertura. Así queda guardada por si luego se satura la red.
+- [ ] Que cada uno la abra una vez con cobertura, hasta que ponga «Guardado en este móvil».
 - [ ] Crear una sala y jugar una ronda de prueba con dos móviles, uno con datos y otro con wifi.
 - [ ] No cambiar palabras a mitad de la fiesta: los móviles tendrían listas distintas y habría que recargarlos todos.
 

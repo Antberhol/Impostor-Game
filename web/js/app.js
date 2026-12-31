@@ -90,8 +90,14 @@ function ir(cambios) {
   difundir();
 }
 
+// Los avisos que no se repiten solos se mandan varias veces, por si la red falla.
+function insistir(m) {
+  const esta = sala;
+  for (const ms of [0, 250, 600, 1100, 1800]) setTimeout(() => esta?.enviar(m), ms);
+}
+
 function salir() {
-  if (s?.movil === 'sala') sala?.enviar(s.lleva ? { t: 'fin' } : { t: 'salir', id: miId });
+  if (s?.movil === 'sala') insistir(s.lleva ? { t: 'fin' } : { t: 'salir', id: miId });
   s = null;
   repaso = null;
   escribir('sesion', null);
@@ -261,9 +267,13 @@ function pantallaAjustes(enSala = false) {
   pintarModos();
   refrescar();
 
+  // Que se sepa que el juego ya está entero en el móvil.
+  const guardado = h('p.nota', { role: 'status' });
+  navigator.serviceWorker?.ready.then(() => { guardado.textContent = 'Guardado en este móvil: ya se abre sin cobertura.'; }).catch(() => {});
+
   return [
     h('header', {}, h('div.portada', {}, h('h1', {}, 'El impostor'), h('img', { src: './iconos/icono.svg', alt: '' })),
-      h('p.lema', {}, 'Todos veis la misma palabra menos uno. Descubridlo antes de que la adivine.')),
+      h('p.lema', {}, 'Todos veis la misma palabra menos uno. Descubridlo antes de que la adivine.'), guardado),
     !enSala && boton('Unirse con un código', () => { s = { movil: 'sala', lleva: false }; ir({ fase: 'codigo' }); }, 'button.boton.dos.unirse'),
     !enSala && h('section.bloque.formas', {}, h('h2', {}, '¿Cómo vais a jugar?'),
       opciones('Cómo vais a jugar', [
@@ -321,7 +331,7 @@ function atenderSala() {
   const codigo = s?.movil === 'sala' ? s.codigo : null;
   if (sala && sala.codigo !== codigo) {
     const vieja = sala;
-    setTimeout(() => vieja.cerrar(), 600); // deja salir el último mensaje
+    setTimeout(() => vieja.cerrar(), 2500); // deja salir el último mensaje
     sala = null;
     clearInterval(pulso);
   }
@@ -332,7 +342,7 @@ function atenderSala() {
       alCambiar: () => { if (sala !== esta) return; latir(); alCambiar?.(); },
     });
     sala = esta;
-    pulso = setInterval(() => { latir(); alCambiar?.(); }, 4000);
+    pulso = setInterval(() => { latir(); alCambiar?.(); }, 3000);
   }
 }
 
@@ -415,6 +425,10 @@ function seguir(m) {
 // Mientras no cambie, la pantalla del invitado se actualiza sin repintarse: si
 // no, se le caería la ficha de la mano a quien la está mirando.
 const claveInvitado = () => JSON.stringify([s.est.j.some((j) => j[1] === miId), s.yo, s.est.p, s.est.ronda, s.est.fase === 'resultado']);
+
+// Sin cobertura, todos miran su ficha en el móvil del anfitrión. Si vuelve la
+// señal, cada móvil recupera su sitio solo, porque repite su nombre al latir.
+const todosAqui = () => s.jugadores.forEach((j) => { j.id = null; });
 
 function avisarVista() {
   if (s.partida && s.mia === s.partida.semilla && !s.vistas.includes(s.yo)) sala?.enviar({ t: 'vista', id: miId, s: s.mia });
@@ -553,15 +567,17 @@ const PANTALLAS = {
       const imp = Math.min(ajustes.impostores, motor.maxImpostores(n));
       estado.textContent = sala?.conectada ? 'Sala abierta. Deja esta página a la vista mientras entran.'
         : Date.now() - abierta < 8000 ? 'Abriendo la sala…'
-          : 'La sala no conecta. Revisa los datos o el wifi. También podéis jugar con este móvil o con un enlace sin conexión.';
+          : 'La sala no conecta. Revisa los datos o el wifi. Mientras tanto podéis jugar solo con este móvil o con un enlace sin conexión.';
       mesa.replaceChildren(...s.jugadores.map((j, k) => h('li', { style: 'position:relative' },
         h('div.carta', {}, h('span', {}, j.n, h('small', {}, j.id ? 'Su móvil' : 'Este móvil'))),
         h('button.quitar', { type: 'button', 'aria-label': `Quitar a ${j.n}`, onclick: () => { s.jugadores.splice(k, 1); cambiado(); } }, h('i', {}, '×')))));
+      soloEste.hidden = sala?.conectada || !s.jugadores.some((j) => j.id);
       empezar.disabled = n < motor.MIN_JUGADORES;
       empezar.textContent = n < motor.MIN_JUGADORES ? `Falta${motor.MIN_JUGADORES - n === 1 ? '' : 'n'} ${motor.MIN_JUGADORES - n} para empezar`
         : `Empezar: ${n} jugadores, ${imp} impostor${imp > 1 ? 'es' : ''}`;
     };
     const cambiado = () => { escribir('sesion', s); alCambiar(); difundir(); };
+    const soloEste = boton('Seguir solo con este móvil', () => { todosAqui(); cambiado(); }, 'button.boton.dos');
     alCambiar();
     return [
       h('div.barra', {}, h('strong', {}, 'Sala'), h('button.enlace', { type: 'button', onclick: () => ir({ fase: 'ajustes' }) }, 'Ajustes'), botonSalir()),
@@ -575,12 +591,12 @@ const PANTALLAS = {
           else { s.jugadores.push({ n, id: null }); cambiado(); }
         }),
         h('p.nota', {}, 'Añade a mano solo a quien vaya a mirar su ficha en este móvil, tú incluido.'), mesa),
-      pie(empezar, boton('Mandar enlace', () => mandarUrl(url, `Entra en la sala ${codigoBonito(s.codigo)}:`), 'button.boton.dos'),
+      pie(empezar, soloEste, boton('Mandar enlace', () => mandarUrl(url, `Entra en la sala ${codigoBonito(s.codigo)}:`), 'button.boton.dos'),
         boton('Jugar con un enlace sin conexión', () => {
           const nombres = s.jugadores.map((j) => j.n);
           if (nombres.length < motor.MIN_JUGADORES) { avisar('Añade antes los nombres de todos'); return; }
           if (!confirm('Se cierra la sala y se crea un enlace que funciona sin conexión. ¿Seguir?')) return;
-          sala?.enviar({ t: 'fin' });
+          insistir({ t: 'fin' });
           s = { partida: nuevaPartida(nombres), movil: 'varios', lleva: true, yo: null };
           abrirRonda(1, 'compartir');
         }, 'button.enlace')),
@@ -597,12 +613,19 @@ const PANTALLAS = {
     const texto = h('p');
     const mesa = h('ul.mesa.sospechosos');
     const debatir = boton('', aDebatir);
+    const soloEste = boton('Seguir solo con este móvil', () => {
+      todosAqui();
+      ir({ jugador: siguienteAqui(), fase: 'ficha' });
+    }, 'button.boton.dos');
     alCambiar = () => {
       const faltan = nombres.filter((_, k) => !s.vistas.includes(k));
+      const sinRed = !manual && !sala?.conectada && s.jugadores.some((j) => j.id);
+      soloEste.hidden = !sinRed || !faltan.length;
       titulo.textContent = faltan.length ? 'Faltan fichas' : 'Todas vistas';
       texto.textContent = !faltan.length ? 'Ya podéis empezar.'
         : manual ? 'Toca a cada uno cuando te diga que ha levantado la suya.'
-          : `Por levantar: ${lista(faltan)}. Si alguien se ha quedado sin móvil, toca su nombre y que la mire aquí.`;
+          : sinRed ? `Sin conexión con los demás móviles. Por levantar: ${lista(faltan)}. Pueden mirarla en este.`
+            : `Por levantar: ${lista(faltan)}. Si alguien se ha quedado sin móvil, toca su nombre y que la mire aquí.`;
       debatir.disabled = faltan.length > 0;
       debatir.textContent = faltan.length ? `Falta${faltan.length === 1 ? '' : 'n'} ${faltan.length} por levantar` : 'Empezar el debate';
       mesa.replaceChildren(...nombres.map((nombre, k) => {
@@ -617,7 +640,7 @@ const PANTALLAS = {
       }));
     };
     alCambiar();
-    return [barra(), titulo, texto, mesa, pie(debatir, botonRepaso())];
+    return [barra(), titulo, texto, mesa, pie(debatir, soloEste, botonRepaso())];
   },
 
   // ---- sala: invitados
@@ -687,7 +710,7 @@ const PANTALLAS = {
       const faltan = nombres.filter((_, k) => !s.vistas.includes(k));
       const queda = s.fin ? Math.max(0, Math.ceil((s.fin - Date.now()) / 1000)) : null;
       const primero = nombres.map((_, k) => (reparto.empieza + k) % nombres.length).find((k) => !s.eliminados.includes(k));
-      texto.textContent = Date.now() - oido > 15000 && oido ? 'Sin señal del anfitrión. Tu ficha sigue aquí.'
+      texto.textContent = Date.now() - oido > 15000 && oido ? 'Sin señal del anfitrión. Tu ficha sigue aquí; si reparten otra ronda, mírala en su móvil.'
         : s.eliminados.includes(s.yo) && e.fase !== 'veredicto' ? 'Estás fuera de esta ronda: ni una palabra.'
           : e.fase === 'debate' ? `Empieza ${nombre(primero)}, y seguís hacia la izquierda.${queda === null ? '' : queda ? ` Quedan ${Math.floor(queda / 60)}:${String(queda % 60).padStart(2, '0')}.` : ' ¡A votar!'}`
             : e.fase === 'votar' ? 'Contad tres y señalad todos a la vez.'
@@ -982,12 +1005,14 @@ function arrancar() {
   try { if (!entrarPorEnlace()) pintar(); } catch { salir(); }
 }
 
-document.addEventListener('visibilitychange', () => {
+function reengancharse() {
   if (document.hidden || !s) return;
   sala?.despertar();
   latir();
   if (s.movil === 'sala' || s.fase === 'debate') sujetarPantalla();
-});
+}
+document.addEventListener('visibilitychange', reengancharse);
+addEventListener('online', reengancharse);
 addEventListener('hashchange', entrarPorEnlace);
 arrancar();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});

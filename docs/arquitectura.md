@@ -78,7 +78,7 @@ Este diagrama es el del enlace sin conexión. En una sala, el anfitrión difunde
 
 ### Salas en directo
 
-El móvil del anfitrión manda: guarda la partida y difunde su estado completo con cada cambio y cada 4 segundos. Los demás solo hacen peticiones.
+El móvil del anfitrión manda: guarda la partida y difunde su estado completo con cada cambio y cada 3 segundos. Los demás solo hacen peticiones.
 
 ```mermaid
 sequenceDiagram
@@ -115,6 +115,8 @@ Reglas que lo hacen resistente a una mala red:
 - **Cualquier mensaje se puede perder.** El estado va siempre entero y los invitados repiten su petición hasta verla reflejada.
 - **Puede llegar repetido o desordenado,** porque viaja por varios servidores. Se descartan los ya vistos y los estados con un número anterior.
 - **Se puede cerrar la pestaña.** Los dos lados guardan la sesión y vuelven con el mismo identificador.
+- **Los avisos que no se repiten solos** (`fin` y `salir`) se mandan cinco veces en dos segundos.
+- **Si se pierde la conexión,** el anfitrión puede quedarse con todas las fichas y seguir. Al volver la señal, cada invitado repite su nombre y recupera la suya.
 - **A mitad de ronda no se borra a nadie.** Si alguien sale, su ficha pasa al móvil del anfitrión, para que la ronda no se quede bloqueada.
 
 En las salas se crea una partida nueva en cada ronda, así que entre rondas puede entrar y salir gente.
@@ -185,7 +187,7 @@ Si el navegador no deja guardar, se juega igual, pero se pierde al recargar.
 
 ## Sin conexión
 
-`sw.js` guarda la web entera en la primera visita. Después pide siempre la versión de internet y, si no responde en 3 segundos, usa la guardada. Ver [ADR-0005](adr/0005-sin-conexion.md).
+`sw.js` guarda la web entera en la primera visita. Después pide siempre la versión de internet y, si no responde en 2,5 segundos, usa la guardada. Tras el primer aviso de red lenta, durante 30 segundos sale todo directamente de la copia, para no esperar archivo por archivo. Ver [ADR-0005](adr/0005-sin-conexion.md).
 
 ## Tests
 

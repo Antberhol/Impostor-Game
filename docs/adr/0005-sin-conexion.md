@@ -10,16 +10,16 @@ La fiesta es en Nochevieja, cuando es fácil quedarse sin datos. A la vez, todos
 
 ## Decisión
 
-Un service worker guarda la web entera en la primera visita. En las siguientes pide la versión de internet y, si no llega en 3 segundos, usa la guardada.
+Un service worker guarda la web entera en la primera visita. En las siguientes pide la versión de internet y, si no llega en 2,5 segundos, usa la guardada. Desde ese momento, y durante 30 segundos, lo demás sale directamente de la copia.
 
 ## Opciones
 
-### A: primero internet, con límite de 3 segundos
+### A: primero internet, con límite de 2,5 segundos
 
 | Aspecto | Valoración |
 |---|---|
 | Actualizaciones | Llegan al recargar |
-| Sin conexión | Funciona, con hasta 3 segundos de espera si la red va mal |
+| Sin conexión | Funciona, con unos 2,5 segundos de espera si la red va mal |
 | Complejidad | Baja |
 
 ### B: primero la copia guardada

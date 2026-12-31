@@ -57,7 +57,7 @@ function conexion(url, tema, alMensaje, alCambiar) {
     try { este = new WebSocket(url, 'mqtt'); } catch { return; }
     ws = este;
     este.binaryType = 'arraybuffer';
-    const plazo = setTimeout(() => este.close(), 8000);
+    const plazo = setTimeout(() => este.close(), 15000);
     este.onopen = () => este.send(paquete(0x10, [...texto('MQTT'), 4, 2, 0, 30, ...texto(`imp${Math.random().toString(36).slice(2, 14)}`)]));
     este.onmessage = ({ data }) => {
       if (este !== ws) return;
@@ -76,7 +76,7 @@ function conexion(url, tema, alMensaje, alCambiar) {
       if (este !== ws) return;
       clearInterval(latido);
       marcar(false);
-      if (!cerrada) reintento = setTimeout(abrir, Math.min(15000, 1000 * 2 ** intentos++));
+      if (!cerrada) reintento = setTimeout(abrir, Math.min(6000, 1000 * 2 ** intentos++));
     };
     clearInterval(latido);
     latido = setInterval(() => { if (viva && este.readyState === 1) este.send(paquete(0xc0, [])); }, 10000);

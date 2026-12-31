@@ -15,6 +15,10 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
+// Con mala cobertura, la primera petición lenta marca la red como mala y el
+// resto sale directamente de la copia: así no se espera archivo por archivo.
+let redMala = 0;
+
 async function responder(peticion) {
   const cache = await caches.open(CACHE);
   const clave = peticion.mode === 'navigate' ? './index.html' : peticion;
@@ -25,8 +29,9 @@ async function responder(peticion) {
   });
   if (!guardado) return red;
   red.catch(() => {});
-  const espera = new Promise((_, no) => setTimeout(no, 3000));
-  return Promise.race([red, espera]).catch(() => guardado);
+  if (Date.now() - redMala < 30000) return guardado;
+  const espera = new Promise((_, no) => setTimeout(no, 2500));
+  return Promise.race([red, espera]).then((r) => (r.ok ? r : guardado)).catch(() => { redMala = Date.now(); return guardado; });
 }
 
 self.addEventListener('fetch', (e) => {
